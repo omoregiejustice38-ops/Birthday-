@@ -1,0 +1,6 @@
+{
+  "name": "Forever Queen — 70th Birthday Invitation",
+  "description": "A mobile-first interactive 70th birthday invitation experience for Forever Queen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

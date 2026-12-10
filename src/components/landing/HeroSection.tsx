@@ -1,0 +1,86 @@
+import { useState } from 'react';
+
+interface HeroSectionProps {
+  brandTitle: string;
+  firstName: string;
+  lastName: string;
+  portraitUrl: string;
+  portraitAlt: string;
+}
+
+/**
+ * Stage Two Hero positioned cleanly near the top:
+ * - Scrollable FOREVER QUEEN wordmark that fades upward with the hero on scroll
+ * - Full-bleed edge-to-edge portrait with soft top and bottom feathered fades
+ * - Overlapping Justina + script Ehimen name lockup
+ */
+export function HeroSection({
+  brandTitle,
+  firstName,
+  lastName,
+  portraitUrl,
+  portraitAlt,
+}: HeroSectionProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  return (
+    <section
+      id="hero"
+      aria-labelledby="hero-celebrant-name"
+      className="relative w-full overflow-hidden pt-[max(1.5rem,calc(env(safe-area-inset-top)+1rem))] pb-3"
+    >
+      <div className="flex w-full flex-col items-center text-center">
+        <p className="px-4 text-[11px] sm:text-[13px] font-medium tracking-[0.44em] uppercase text-[#7B5849]">
+          {brandTitle}
+        </p>
+
+        {/* Full-bleed edge-to-edge portrait frame with soft top & bottom feathered fades */}
+        <div className="relative z-10 mt-2.5 w-full">
+          {!imageFailed ? (
+            <div
+              style={{
+                maskImage:
+                  'linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.72) 8%, black 18%, black 70%, rgba(0, 0, 0, 0.72) 85%, transparent 100%)',
+                WebkitMaskImage:
+                  'linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.72) 8%, black 18%, black 70%, rgba(0, 0, 0, 0.72) 85%, transparent 100%)',
+              }}
+              className="relative aspect-[4/5] sm:aspect-[16/11] md:aspect-[16/9] max-h-[76dvh] w-full overflow-hidden"
+            >
+              <img
+                src={portraitUrl}
+                alt={portraitAlt}
+                referrerPolicy="no-referrer"
+                onError={() => setImageFailed(true)}
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+          ) : (
+            <div className="flex aspect-[4/5] sm:aspect-[16/11] max-h-[76dvh] w-full flex-col items-center justify-center bg-[#F4ECE8] p-6 text-center">
+              <p className="text-sm text-[#7B5849]">
+                {firstName} {lastName}
+              </p>
+            </div>
+          )}
+
+          {/* Celebrant name lockup overlapping portrait lower edge */}
+          <div className="relative z-20 mx-auto -mt-14 sm:-mt-16 flex w-full max-w-xl flex-col items-start px-6 text-left sm:px-8">
+            <h1
+              id="hero-celebrant-name"
+              className="font-sans text-[3.25rem] sm:text-[4.35rem] font-extrabold leading-[0.88] tracking-[-0.03em] text-[#0D0D0D]"
+            >
+              {firstName}
+            </h1>
+            <span
+              style={{
+                fontFamily: "'Alex Brush', 'Cormorant Garamond', cursive",
+              }}
+              className="-mt-3 sm:-mt-4 -ml-1 -rotate-3 text-[2.75rem] sm:text-[3.6rem] font-normal leading-none text-[#8A614A]"
+            >
+              {lastName}
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
