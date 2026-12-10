@@ -23,6 +23,7 @@ export const invitationConfig: {
     statements: [
       { id: 'role-1', text: 'A daughter.', holdDurationMs: 1550 },
       { id: 'role-2', text: 'A sister.', holdDurationMs: 1550 },
+      { id: 'role-wife', text: 'A wife.', holdDurationMs: 1550 },
       { id: 'role-3', text: 'A mother.', holdDurationMs: 1600 },
       { id: 'role-4', text: 'A grandmother.', holdDurationMs: 1650 },
       { id: 'role-5', text: 'An aunty. A friend.', holdDurationMs: 1750 },
