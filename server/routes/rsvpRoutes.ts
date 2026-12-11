@@ -113,8 +113,13 @@ export function createRsvpRouter(
       res.status(400).json({ ok: false, error: 'primaryName is required.' });
       return;
     }
-    if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-      res.status(400).json({ ok: false, error: 'A valid email is required.' });
+    const cleanEmail = typeof email === 'string' ? email.trim() : '';
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      res.status(400).json({ ok: false, error: 'Invalid email address.' });
+      return;
+    }
+    if (typeof invitationCode !== 'string' || !invitationCode.trim()) {
+      res.status(400).json({ ok: false, error: 'A valid invitation code is required.' });
       return;
     }
 
@@ -142,7 +147,7 @@ export function createRsvpRouter(
       const result = await store.createRsvpWithSeatAllocation({
         eventSlug,
         primaryName: primaryName.trim(),
-        email: email.trim(),
+        email: cleanEmail || undefined,
         phone: typeof phone === 'string' ? phone.trim() : undefined,
         partySize: parsedPartySize,
         companionName:
