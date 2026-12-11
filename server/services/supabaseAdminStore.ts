@@ -84,7 +84,7 @@ export class SupabaseRsvpAndAdminStore {
     const client = this.getClient();
     const event = await this.resolvePublishedEventBySlug(slug);
 
-    const [{ data: settings }, { data: seats, error: seatsErr }] =
+    const [{ data: settings }, { data: seats, error: seatsErr }, { data: categories, error: categoriesErr }] =
       await Promise.all([
         client
           .from('event_settings')
@@ -95,11 +95,16 @@ export class SupabaseRsvpAndAdminStore {
           .from('seats')
           .select('table_id, seat_number, status')
           .eq('event_id', event.id),
+        client
+          .from('relationship_categories')
+          .select('code, label')
+          .eq('event_id', event.id)
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true }),
       ]);
 
-    if (seatsErr) {
-      throw new DomainOperationError(seatsErr.message, 500);
-    }
+    if (seatsErr) throw new DomainOperationError(seatsErr.message, 500);
+    if (categoriesErr) throw new DomainOperationError(categoriesErr.message, 500);
 
     const seatRows = seats ?? [];
     const availableByTable = new Map<string, number[]>();
@@ -152,6 +157,7 @@ export class SupabaseRsvpAndAdminStore {
       reservedSeatCount,
       availableSingleSeatCount,
       hasConsecutivePairAvailable,
+      categories: (categories ?? []).map((category) => ({ code: category.code, label: category.label })),
     };
   }
 
