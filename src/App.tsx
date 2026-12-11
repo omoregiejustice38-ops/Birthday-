@@ -5,6 +5,7 @@ import { invitationConfig } from './config/invitationConfig';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { InvitationPage } from './pages/InvitationPage';
 import { RsvpPage } from './pages/RsvpPage';
+import { AdminPage } from './pages/AdminPage';
 import { stageOnePlaceholderRepository } from './services/invitationRepository';
 import type {
   AppRoute,
@@ -119,6 +120,10 @@ export default function App() {
   }, []);
 
   const isRevealed = phase === 'revealed';
+
+  if (window.location.pathname.startsWith('/admin')) {
+    return <AdminPage />;
+  }
 
   return (
     <div
