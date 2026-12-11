@@ -268,11 +268,11 @@ class TransactionalRsvpSimulator implements RsvpStoreContract {
     }
 
     return this.withEventLock(() => {
-      const email = input.email.trim().toLowerCase();
+      const email = input.email?.trim().toLowerCase() ?? '';
       const code = input.invitationCode?.trim().toUpperCase() ?? null;
       const elig = this.eligibility.find(
         (e) =>
-          (code && e.invitationCode === code) || e.emailNormalized === email
+          (code && e.invitationCode === code) || (email && e.emailNormalized === email)
       );
 
       if (this.requireEligibility) {
@@ -302,7 +302,7 @@ class TransactionalRsvpSimulator implements RsvpStoreContract {
       const existing = this.rsvps.find(
         (r) =>
           r.status === 'confirmed' &&
-          (r.emailNormalized === email ||
+          ((email && r.emailNormalized === email) ||
             (elig && r.eligibilityId === elig.id))
       );
       if (existing) {
@@ -667,6 +667,23 @@ test('1-person & 2-person seat allocation, INSUFFICIENT_SEATS_FOR_PARTY, duplica
       .map((s) => s.seatLabel);
     assert.equal(new Set(reservedLabels).size, reservedLabels.length);
     assert.equal(sim.rsvps.filter((r) => r.status === 'confirmed').length, 3);
+
+    // 5. Invitation-code RSVP succeeds without collecting an email address.
+    sim.seedEligibility('INV-NOMAIL', 'Ada Guest', null, 1);
+    const noEmailRes = await fetch(`${baseUrl}/api/rsvp/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventSlug: 'forever-queen-70th',
+        primaryName: 'Ada Guest',
+        partySize: 1,
+        invitationCode: 'INV-NOMAIL',
+      }),
+    });
+    assert.equal(noEmailRes.status, 201);
+    const noEmailBody = await noEmailRes.json();
+    assert.equal(noEmailBody.ok, true);
+    assert.ok(noEmailBody.registration.voucher_code);
   } finally {
     await close();
   }
