@@ -67,10 +67,10 @@ export function createRsvpRouter(
     const cleanCode =
       typeof invitationCode === 'string' ? invitationCode.trim() : '';
 
-    if (!cleanEmail && !cleanCode) {
+    if (!cleanCode) {
       res.status(400).json({
         ok: false,
-        error: 'Either email or invitationCode is required.',
+        error: 'A valid invitationCode is required.',
       });
       return;
     }
@@ -113,8 +113,13 @@ export function createRsvpRouter(
       res.status(400).json({ ok: false, error: 'primaryName is required.' });
       return;
     }
-    if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-      res.status(400).json({ ok: false, error: 'A valid email is required.' });
+    const cleanEmail = typeof email === 'string' ? email.trim() : '';
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      res.status(400).json({ ok: false, error: 'Invalid email address.' });
+      return;
+    }
+    if (typeof invitationCode !== 'string' || !invitationCode.trim()) {
+      res.status(400).json({ ok: false, error: 'A valid invitation code is required.' });
       return;
     }
 
@@ -142,7 +147,7 @@ export function createRsvpRouter(
       const result = await store.createRsvpWithSeatAllocation({
         eventSlug,
         primaryName: primaryName.trim(),
-        email: email.trim(),
+        email: cleanEmail || undefined,
         phone: typeof phone === 'string' ? phone.trim() : undefined,
         partySize: parsedPartySize,
         companionName:
@@ -182,7 +187,7 @@ export function createRsvpRouter(
     }
   });
 
-  // Returning guest lookup without creating a duplicate RSVP
+  // Optional returning-guest lookup remains email-based; new RSVP creation does not require email.
   router.post('/lookup', async (req, res) => {
     const { eventSlug, email, rsvpReference } = req.body ?? {};
     if (typeof eventSlug !== 'string' || !eventSlug.trim()) {
@@ -190,7 +195,7 @@ export function createRsvpRouter(
       return;
     }
     if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-      res.status(400).json({ ok: false, error: 'A valid email is required.' });
+      res.status(400).json({ ok: false, error: 'A valid email is required for this lookup method.' });
       return;
     }
 
@@ -198,8 +203,7 @@ export function createRsvpRouter(
       const result = await store.lookupGuestRsvp({
         eventSlug,
         email: email.trim(),
-        rsvpReference:
-          typeof rsvpReference === 'string' ? rsvpReference.trim() : undefined,
+        rsvpReference: typeof rsvpReference === 'string' ? rsvpReference.trim() : undefined,
       });
       res.status(200).json(result);
     } catch (err) {

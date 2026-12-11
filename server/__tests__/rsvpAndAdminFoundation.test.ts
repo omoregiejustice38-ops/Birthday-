@@ -268,11 +268,11 @@ class TransactionalRsvpSimulator implements RsvpStoreContract {
     }
 
     return this.withEventLock(() => {
-      const email = input.email.trim().toLowerCase();
+      const email = input.email?.trim().toLowerCase() ?? '';
       const code = input.invitationCode?.trim().toUpperCase() ?? null;
       const elig = this.eligibility.find(
         (e) =>
-          (code && e.invitationCode === code) || e.emailNormalized === email
+          (code && e.invitationCode === code) || (email && e.emailNormalized === email)
       );
 
       if (this.requireEligibility) {
@@ -302,7 +302,7 @@ class TransactionalRsvpSimulator implements RsvpStoreContract {
       const existing = this.rsvps.find(
         (r) =>
           r.status === 'confirmed' &&
-          (r.emailNormalized === email ||
+          ((email && r.emailNormalized === email) ||
             (elig && r.eligibilityId === elig.id))
       );
       if (existing) {
@@ -459,8 +459,9 @@ test('SQL migrations maintain strict dependency ordering, RLS, privilege hardeni
   const m4 = readMigration('004_locks_triggers_and_rls.sql');
   const m5 = readMigration('005_rsvp_seat_allocation_and_admin_rpcs.sql');
   const m6 = readMigration('006_seed_forever_queen_event.sql');
+  const m7 = readMigration('007_invitation_code_rsvp_without_email.sql');
 
-  const allSql = [m1, m2, m3, m4, m5, m6].join('\n');
+  const allSql = [m1, m2, m3, m4, m5, m6, m7].join('\n');
 
   // Required tables & views
   for (const symbol of [
@@ -507,6 +508,8 @@ test('SQL migrations maintain strict dependency ordering, RLS, privilege hardeni
   assert.match(m6, /'forever-queen-70th'/);
   assert.match(m6, /\b130\b/);
   assert.doesNotMatch(m6, /INSERT INTO public\.seating_zones|INSERT INTO public\.seating_tables/i);
+  assert.match(m7, /ALTER TABLE public\.rsvps ALTER COLUMN primary_email DROP NOT NULL/);
+  assert.match(m7, /ELSIF v_norm_email IS NOT NULL THEN/);
 });
 
 test('Service store fails closed with 503 when SUPABASE_SECRET_KEY is absent', async () => {
@@ -667,6 +670,23 @@ test('1-person & 2-person seat allocation, INSUFFICIENT_SEATS_FOR_PARTY, duplica
       .map((s) => s.seatLabel);
     assert.equal(new Set(reservedLabels).size, reservedLabels.length);
     assert.equal(sim.rsvps.filter((r) => r.status === 'confirmed').length, 3);
+
+    // 5. Invitation-code RSVP succeeds without collecting an email address.
+    sim.seedEligibility('INV-NOMAIL', 'Ada Guest', null, 1);
+    const noEmailRes = await fetch(`${baseUrl}/api/rsvp/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventSlug: 'forever-queen-70th',
+        primaryName: 'Ada Guest',
+        partySize: 1,
+        invitationCode: 'INV-NOMAIL',
+      }),
+    });
+    assert.equal(noEmailRes.status, 201);
+    const noEmailBody = await noEmailRes.json();
+    assert.equal(noEmailBody.ok, true);
+    assert.ok(noEmailBody.registration.voucher_code);
   } finally {
     await close();
   }

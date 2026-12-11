@@ -39,6 +39,7 @@ export interface PublicEventAvailability {
   reservedSeatCount: number;
   availableSingleSeatCount: number;
   hasConsecutivePairAvailable: boolean;
+  categories?: Array<{ code: string; label: string }>;
 }
 
 export interface EligibilityValidationInput {
@@ -50,7 +51,7 @@ export interface EligibilityValidationInput {
 export interface RsvpSubmissionInput {
   eventSlug: string;
   primaryName: string;
-  email: string;
+  email?: string;
   phone?: string;
   partySize: number;
   companionName?: string;

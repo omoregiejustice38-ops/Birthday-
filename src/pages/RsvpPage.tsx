@@ -1,86 +1,32 @@
-import { ArrowLeft } from 'lucide-react';
-import { MAX_ACCOMPANYING_GUESTS } from '../types/invitation';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 
-interface RsvpPageProps {
-  brandTitle: string;
-  onBackToInvitation: () => void;
-}
+interface RsvpPageProps { brandTitle: string; onBackToInvitation: () => void; }
+type Availability = { event: { name: string; maxPartySize: number }; rsvpOpen: boolean; availableSingleSeatCount: number; hasConsecutivePairAvailable: boolean; categories?: Array<{code:string;label:string}> };
+type Registration = { rsvp_reference?: string; voucher_code?: string; seats?: string[]; [key: string]: unknown };
 
-/**
- * Separate RSVP destination page (Stage One placeholder).
- * Architecture prepared for guest categories, confirmation, max 2 accompanying
- * guests, unique seat allocation, voucher generation, and barcode check-in.
- */
 export function RsvpPage({ brandTitle, onBackToInvitation }: RsvpPageProps) {
-  return (
-    <div className="min-h-[100dvh] w-full bg-[#FAF7F5] text-[#1F1B1A] safe-area-inset">
-      <main className="mx-auto flex w-full max-w-2xl flex-col px-5 py-10 sm:px-8 sm:py-14">
-        <div>
-          <button
-            type="button"
-            onClick={onBackToInvitation}
-            className="inline-flex min-h-[44px] items-center gap-2 text-xs font-medium tracking-[0.18em] uppercase text-[#6F3F47] hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6F3F47]"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Back to Invitation</span>
-          </button>
-        </div>
+  const [availability,setAvailability]=useState<Availability|null>(null);
+  const [code,setCode]=useState('');
+  const [primaryName,setPrimaryName]=useState('');
+  const [companionName,setCompanionName]=useState('');
+  const [partySize,setPartySize]=useState<1|2>(1);
+  const [categoryCode,setCategoryCode]=useState('');
+  const [eligible,setEligible]=useState(false);
+  const [result,setResult]=useState<Registration|null>(null);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
 
-        <header className="mt-8 border-b border-[#7B5849]/20 pb-6">
-          <p className="text-xs font-medium tracking-[0.36em] uppercase text-[#7B5849]">
-            {brandTitle}
-          </p>
-          <h1 className="mt-3 font-serif text-3xl font-medium tracking-tight text-[#1F1B1A] sm:text-4xl">
-            R.S.V.P
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#5C4E4A] sm:text-base">
-            This dedicated RSVP page is prepared in the Stage One architecture
-            and will be activated in a later stage.
-          </p>
-        </header>
+  useEffect(()=>{let active=true;fetch('/api/rsvp/event/forever-queen-70th').then(async r=>{const b=await r.json();if(!r.ok)throw new Error(b.error||'Event details unavailable.');if(active)setAvailability(b);}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Unable to load event.');});return()=>{active=false;};},[]);
 
-        <section
-          aria-label="Planned RSVP capabilities"
-          className="mt-8 rounded-2xl border border-[#7B5849]/20 bg-white/80 p-6 sm:p-8"
-        >
-          <h2 className="text-sm font-semibold tracking-[0.14em] uppercase text-[#6F3F47]">
-            Prepared Architecture Scope
-          </h2>
+  async function checkCode(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');setEligible(false);try{const r=await fetch('/api/rsvp/eligibility',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({eventSlug:'forever-queen-70th',invitationCode:code.trim()})});const b=await r.json();if(!r.ok||b.eligible===false)throw new Error(b.error||'This invitation code is not valid.');if(b.alreadyRegistered)throw new Error('This invitation has already been used. Please contact the host if you need assistance.');setEligible(true);}catch(e){setError(e instanceof Error?e.message:'Unable to verify invitation.');}finally{setBusy(false);}}
+  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await fetch('/api/rsvp/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({eventSlug:'forever-queen-70th',primaryName:primaryName.trim(),partySize,companionName:partySize===2?companionName.trim():undefined,invitationCode:code.trim(),categoryCode:categoryCode.trim()||undefined})});const b=await r.json();if(!r.ok||!b.ok)throw new Error(b.error||b.errorCode||'Unable to complete RSVP.');setResult((b.registration??b) as Registration);}catch(e){setError(e instanceof Error?e.message:'Unable to submit RSVP.');}finally{setBusy(false);}}
 
-          <dl className="mt-5 divide-y divide-[#7B5849]/15 text-sm">
-            <div className="py-3.5 sm:grid sm:grid-cols-3 sm:gap-4">
-              <dt className="font-medium text-[#1F1B1A]">Guest Categories</dt>
-              <dd className="mt-1 text-[#5C4E4A] sm:col-span-2 sm:mt-0">
-                Category-aware invitation lookup and guest confirmation.
-              </dd>
-            </div>
-            <div className="py-3.5 sm:grid sm:grid-cols-3 sm:gap-4">
-              <dt className="font-medium text-[#1F1B1A]">
-                Accompanying Guests
-              </dt>
-              <dd className="mt-1 text-[#5C4E4A] sm:col-span-2 sm:mt-0">
-                Host-configured limit of up to {MAX_ACCOMPANYING_GUESTS}{' '}
-                accompanying guests per invitation.
-              </dd>
-            </div>
-            <div className="py-3.5 sm:grid sm:grid-cols-3 sm:gap-4">
-              <dt className="font-medium text-[#1F1B1A]">Seat Allocation</dt>
-              <dd className="mt-1 text-[#5C4E4A] sm:col-span-2 sm:mt-0">
-                Unique, non-duplicated seat-number assignment upon confirmation.
-              </dd>
-            </div>
-            <div className="py-3.5 sm:grid sm:grid-cols-3 sm:gap-4">
-              <dt className="font-medium text-[#1F1B1A]">
-                Voucher &amp; Check-In
-              </dt>
-              <dd className="mt-1 text-[#5C4E4A] sm:col-span-2 sm:mt-0">
-                Unique invitation voucher generation with attendance tracking and
-                barcode-ready event check-in.
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </main>
-    </div>
-  );
+  return <main className="min-h-[100dvh] w-full bg-[#FAF7F5] text-[#1F1B1A] safe-area-inset"><div className="mx-auto flex w-full max-w-2xl flex-col px-5 py-10 sm:px-8 sm:py-14">
+    <button type="button" onClick={onBackToInvitation} className="inline-flex min-h-[44px] items-center gap-2 text-xs font-medium tracking-[0.18em] uppercase text-[#6F3F47]"><ArrowLeft className="h-4 w-4"/>Back to Invitation</button>
+    <header className="mt-8 border-b border-[#7B5849]/20 pb-6"><p className="text-xs font-medium tracking-[0.36em] uppercase text-[#7B5849]">{brandTitle}</p><h1 className="mt-3 font-serif text-3xl sm:text-4xl">R.S.V.P</h1><p className="mt-2 text-sm leading-relaxed text-[#5C4E4A]">Confirm your attendance for the celebration.</p></header>
+    {result?<section className="mt-8 rounded-2xl border border-[#7B5849]/20 bg-white p-6"><CheckCircle2 className="h-8 w-8 text-[#6F3F47]"/><h2 className="mt-3 font-serif text-2xl">Your RSVP is confirmed</h2><p className="mt-2 text-sm text-[#5C4E4A]">Keep these details for event entry. Your voucher is available below.</p><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-[#75685d]">RSVP reference</dt><dd className="font-semibold">{String(result.rsvp_reference??'')}</dd></div><div><dt className="text-[#75685d]">Voucher code</dt><dd className="font-semibold">{String(result.voucher_code??'')}</dd></div><div><dt className="text-[#75685d]">Seats</dt><dd className="font-semibold">{Array.isArray(result.seats)?result.seats.join(', '):'Assigned'}</dd></div></dl><button onClick={()=>window.print()} className="mt-6 rounded-lg bg-[#6F3F47] px-5 py-3 text-sm text-white">Print / Save voucher</button></section>:<>{availability&&!availability.rsvpOpen?<p className="mt-8 rounded-xl bg-white p-5">RSVP is currently closed.</p>:<><section className="mt-6 rounded-xl border border-[#7B5849]/20 bg-white p-5"><p className="text-sm text-[#5C4E4A]">{availability?.event.name??'Forever Queen 70th Birthday Celebration'}</p><p className="mt-1 text-xs text-[#75685d]">{availability?availability.availableSingleSeatCount+' seats currently available':'Checking availability…'}</p></section>
+    {!eligible?<form onSubmit={checkCode} className="mt-6 rounded-2xl border border-[#7B5849]/20 bg-white p-6"><h2 className="font-serif text-xl">Verify your invitation</h2><label className="mt-4 block text-sm">Unique invitation code<input required autoCapitalize="characters" value={code} onChange={e=>setCode(e.target.value.toUpperCase())} placeholder="Enter your invitation code" className="mt-2 w-full rounded-lg border border-[#cfc3b5] p-3"/></label><button disabled={busy} className="mt-5 w-full rounded-lg bg-[#6F3F47] p-3 text-white disabled:opacity-50">{busy?'Checking…':'Verify invitation'}</button></form>:<form onSubmit={submit} className="mt-6 rounded-2xl border border-[#7B5849]/20 bg-white p-6"><h2 className="font-serif text-xl">Your RSVP details</h2><label className="mt-4 block text-sm">Your full name<input required value={primaryName} onChange={e=>setPrimaryName(e.target.value)} className="mt-2 w-full rounded-lg border border-[#cfc3b5] p-3"/></label><label className="mt-4 block text-sm">Relationship category (optional)<select value={categoryCode} onChange={e=>setCategoryCode(e.target.value)} className="mt-2 w-full rounded-lg border border-[#cfc3b5] bg-white p-3"><option value="">Select category</option>{(availability?.categories??[]).map(category=><option key={category.code} value={category.code}>{category.label}</option>)}</select></label><label className="mt-4 block text-sm">Number attending<select value={partySize} onChange={e=>setPartySize(Number(e.target.value) as 1|2)} className="mt-2 w-full rounded-lg border border-[#cfc3b5] bg-white p-3"><option value={1}>Just me (1 seat)</option><option value={2} disabled={!availability?.hasConsecutivePairAvailable}>Me + one guest (2 consecutive seats)</option></select></label>{partySize===2&&<label className="mt-4 block text-sm">Companion full name<input required value={companionName} onChange={e=>setCompanionName(e.target.value)} className="mt-2 w-full rounded-lg border border-[#cfc3b5] p-3"/></label>}<button disabled={busy} className="mt-6 w-full rounded-lg bg-[#6F3F47] p-3 text-white disabled:opacity-50">{busy?'Submitting…':'Confirm attendance'}</button></form>}</>}</>}
+    {error&&<p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+  </div></main>;
 }
