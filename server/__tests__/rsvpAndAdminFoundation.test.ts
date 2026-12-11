@@ -459,8 +459,9 @@ test('SQL migrations maintain strict dependency ordering, RLS, privilege hardeni
   const m4 = readMigration('004_locks_triggers_and_rls.sql');
   const m5 = readMigration('005_rsvp_seat_allocation_and_admin_rpcs.sql');
   const m6 = readMigration('006_seed_forever_queen_event.sql');
+  const m7 = readMigration('007_invitation_code_rsvp_without_email.sql');
 
-  const allSql = [m1, m2, m3, m4, m5, m6].join('\n');
+  const allSql = [m1, m2, m3, m4, m5, m6, m7].join('\n');
 
   // Required tables & views
   for (const symbol of [
@@ -507,6 +508,8 @@ test('SQL migrations maintain strict dependency ordering, RLS, privilege hardeni
   assert.match(m6, /'forever-queen-70th'/);
   assert.match(m6, /\b130\b/);
   assert.doesNotMatch(m6, /INSERT INTO public\.seating_zones|INSERT INTO public\.seating_tables/i);
+  assert.match(m7, /ALTER TABLE public\.rsvps ALTER COLUMN primary_email DROP NOT NULL/);
+  assert.match(m7, /ELSIF v_norm_email IS NOT NULL THEN/);
 });
 
 test('Service store fails closed with 503 when SUPABASE_SECRET_KEY is absent', async () => {
