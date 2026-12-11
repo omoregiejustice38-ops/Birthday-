@@ -205,7 +205,7 @@ export class SupabaseRsvpAndAdminStore {
 
     const { data, error } = await client.rpc('lookup_guest_rsvp', {
       p_event_id: event.id,
-      p_email: input.email.trim(),
+      p_email: input.email?.trim() || null,
       p_rsvp_reference: input.rsvpReference?.trim() || null,
     });
 
