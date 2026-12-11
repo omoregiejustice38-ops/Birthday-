@@ -4,9 +4,9 @@ services:
     runtime: node
     plan: free
     branch: feature/admin-rsvp-interfaces
-    buildCommand: npm install && npm run build
-    startCommand: npm run start
-    healthCheckPath: /api/health/supabase
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npx tsx server.ts
+    healthCheckPath: /
     envVars:
       - key: NODE_ENV
         value: production
