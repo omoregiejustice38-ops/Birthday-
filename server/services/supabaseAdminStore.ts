@@ -183,7 +183,7 @@ export class SupabaseRsvpAndAdminStore {
       {
         p_event_id: event.id,
         p_primary_name: input.primaryName.trim(),
-        p_email: input.email.trim(),
+        p_email: input.email?.trim() || null,
         p_phone: input.phone?.trim() || null,
         p_party_size: input.partySize,
         p_companion_name: input.companionName?.trim() || null,
