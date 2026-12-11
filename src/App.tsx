@@ -21,7 +21,7 @@ export default function App() {
   const [phase, setPhase] = useState<OpeningExperiencePhase>('sequence');
   const [showOpeningCanvas, setShowOpeningCanvas] = useState(true);
   const [openingRunId, setOpeningRunId] = useState(0);
-  const [route, setRoute] = useState<AppRoute>('invitation');
+  const [route, setRoute] = useState<AppRoute>(() => window.location.pathname.startsWith('/rsvp') ? 'rsvp' : 'invitation');
 
   const [content, setContent] = useState<CelebrationContentPlaceholder>(
     invitationConfig.placeholderCelebration
@@ -33,6 +33,12 @@ export default function App() {
   );
 
   const transitionTriggeredRef = useRef(false);
+
+  useEffect(() => {
+    const syncRoute = () => setRoute(window.location.pathname.startsWith('/rsvp') ? 'rsvp' : 'invitation');
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
 
   // Preload repository state so the destination page is ready before transition
   useEffect(() => {
@@ -102,6 +108,7 @@ export default function App() {
 
   const handleReplayOpening = useCallback(() => {
     transitionTriggeredRef.current = false;
+    window.history.pushState({}, '', '/');
     setRoute('invitation');
     setShowOpeningCanvas(true);
     setPhase('sequence');
@@ -110,11 +117,13 @@ export default function App() {
   }, []);
 
   const handleNavigateToRsvp = useCallback(() => {
+    window.history.pushState({}, '', '/rsvp');
     setRoute('rsvp');
     window.scrollTo({ top: 0 });
   }, []);
 
   const handleBackToInvitation = useCallback(() => {
+    window.history.pushState({}, '', '/');
     setRoute('invitation');
     window.scrollTo({ top: 0 });
   }, []);
