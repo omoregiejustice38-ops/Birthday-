@@ -33,28 +33,29 @@ export function validateAccompanyingGuestCount(count: number): count is 0 | 1 | 
   return Number.isInteger(count) && count >= 0 && count <= MAX_ACCOMPANYING_GUESTS;
 }
 
-const SLIDE_CHAPTER_LABELS = [
-  'Seventy Years of Grace',
-  'Radiant Celebration',
-  'Warmth & Presence',
-  'Moments to Treasure',
-  'Poise & Joy',
-  'A Life of Many Roles',
-  'Cherished Reflections',
-  'Season of Joy',
-  'Forever Queen',
+const MEMORY_STORY_STATEMENTS = [
+  'Seventy years of grace, strength, and quiet beauty.',
+  'A heart that has given warmth to every room she enters.',
+  'Through every season, her kindness has remained steady and true.',
+  'A daughter, a sister, a wife—carrying every role with love.',
+  'A mother and grandmother whose care has shaped generations.',
+  'Laughter shared, wisdom offered, and moments forever treasured.',
+  'Every season of her life tells a story of resilience and joy.',
+  'Surrounded by the gratitude and affection of family and friends.',
+  'Today we honour her journey—our Forever Queen at seventy.',
 ] as const;
 
 function buildMemoryLaneSlides(): MemoryLaneSlide[] {
   return invitationConfig.placeholderCelebration.galleryPhotos.map(
     (photo, index) => ({
       id: `memory-slide-${photo.id}`,
-      chapterLabel:
-        SLIDE_CHAPTER_LABELS[index] ??
-        `Memory ${String(index + 1).padStart(2, '0')}`,
-      caption: photo.alt,
+      storyStatement:
+        MEMORY_STORY_STATEMENTS[index] ??
+        'Celebrating seventy remarkable years of grace and joy.',
+      alt: photo.alt,
       mediaUrl: photo.src,
       aspectHint: photo.aspectHint,
+      focalPoint: photo.focalPoint,
     })
   );
 }

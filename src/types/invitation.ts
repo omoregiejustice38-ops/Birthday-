@@ -81,6 +81,7 @@ export interface GalleryPhotoItem {
   src: string;
   alt: string;
   aspectHint: 'portrait' | 'landscape';
+  focalPoint?: string;
 }
 
 export interface DressCodeSwatch {
@@ -132,10 +133,11 @@ export type MemoryLaneUnlockStatus = 'locked' | 'unlocked';
 
 export interface MemoryLaneSlide {
   id: string;
-  chapterLabel: string;
-  caption: string;
+  storyStatement: string;
+  alt: string;
   mediaUrl: string;
   aspectHint: 'portrait' | 'landscape';
+  focalPoint?: string;
 }
 
 export interface MemoryLaneState {
