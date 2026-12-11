@@ -194,15 +194,20 @@ export function createRsvpRouter(
       res.status(400).json({ ok: false, error: 'eventSlug is required.' });
       return;
     }
-    if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-      res.status(400).json({ ok: false, error: 'A valid email is required.' });
+    const cleanEmail = typeof email === 'string' ? email.trim() : '';
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      res.status(400).json({ ok: false, error: 'Invalid email address.' });
+      return;
+    }
+    if (typeof invitationCode !== 'string' || !invitationCode.trim()) {
+      res.status(400).json({ ok: false, error: 'A valid invitation code is required.' });
       return;
     }
 
     try {
       const result = await store.lookupGuestRsvp({
         eventSlug,
-        email: email.trim(),
+        email: cleanEmail || undefined,
         rsvpReference:
           typeof rsvpReference === 'string' ? rsvpReference.trim() : undefined,
       });
