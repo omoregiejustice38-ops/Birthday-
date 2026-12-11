@@ -39,6 +39,7 @@ export interface PublicEventAvailability {
   reservedSeatCount: number;
   availableSingleSeatCount: number;
   hasConsecutivePairAvailable: boolean;
+  categories?: Array<{ code: string; label: string }>;
 }
 
 export interface EligibilityValidationInput {
