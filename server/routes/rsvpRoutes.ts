@@ -187,29 +187,23 @@ export function createRsvpRouter(
     }
   });
 
-  // Returning guest lookup without creating a duplicate RSVP
+  // Optional returning-guest lookup remains email-based; new RSVP creation does not require email.
   router.post('/lookup', async (req, res) => {
     const { eventSlug, email, rsvpReference } = req.body ?? {};
     if (typeof eventSlug !== 'string' || !eventSlug.trim()) {
       res.status(400).json({ ok: false, error: 'eventSlug is required.' });
       return;
     }
-    const cleanEmail = typeof email === 'string' ? email.trim() : '';
-    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
-      res.status(400).json({ ok: false, error: 'Invalid email address.' });
-      return;
-    }
-    if (typeof invitationCode !== 'string' || !invitationCode.trim()) {
-      res.status(400).json({ ok: false, error: 'A valid invitation code is required.' });
+    if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
+      res.status(400).json({ ok: false, error: 'A valid email is required for this lookup method.' });
       return;
     }
 
     try {
       const result = await store.lookupGuestRsvp({
         eventSlug,
-        email: cleanEmail || undefined,
-        rsvpReference:
-          typeof rsvpReference === 'string' ? rsvpReference.trim() : undefined,
+        email: email.trim(),
+        rsvpReference: typeof rsvpReference === 'string' ? rsvpReference.trim() : undefined,
       });
       res.status(200).json(result);
     } catch (err) {
