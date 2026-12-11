@@ -67,10 +67,10 @@ export function createRsvpRouter(
     const cleanCode =
       typeof invitationCode === 'string' ? invitationCode.trim() : '';
 
-    if (!cleanEmail && !cleanCode) {
+    if (!cleanCode) {
       res.status(400).json({
         ok: false,
-        error: 'Either email or invitationCode is required.',
+        error: 'A valid invitationCode is required.',
       });
       return;
     }
