@@ -32,9 +32,12 @@ const RELATIONSHIP_OPTIONS = [
 ] as const;
 
 function buildDirectionsUrl(address: string): string {
-  // Android resolves geo: links to installed map applications (often via an app chooser).
-  // Keep the Google Maps web URL as the desktop/browser fallback in the href below.
-  return `geo:0,0?q=${encodeURIComponent(address)}`;
+  const destination = encodeURIComponent(address);
+  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
+    // Android opens the installed maps-app chooser where supported.
+    return `geo:0,0?q=${destination}`;
+  }
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
 }
 
 function describeErrorCode(
