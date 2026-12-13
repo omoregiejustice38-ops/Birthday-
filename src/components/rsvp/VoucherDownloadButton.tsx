@@ -28,7 +28,7 @@ export function VoucherDownloadButton({
     const companion = guests.find((guest) => !guest.isPrimary);
     const seats = guests
       .filter((guest) => guest.seatLabel || guest.seatNumber !== null)
-      .map((guest) => [guest.zoneName, guest.tableLabel || guest.tableCode, guest.seatLabel || guest.seatNumber].filter(Boolean).join(' · '));
+      .map((guest) => [guest.zoneName, guest.tableLabel || guest.tableCode, guest.seatLabel || guest.seatNumber].filter(Boolean).map(escapeHtml).join(' · '));
     const seating = seats.length ? seats.join('<br>') : 'Seat allocation pending';
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
