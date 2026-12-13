@@ -32,7 +32,9 @@ const RELATIONSHIP_OPTIONS = [
 ] as const;
 
 function buildDirectionsUrl(address: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+  // Android resolves geo: links to installed map applications (often via an app chooser).
+  // Keep the Google Maps web URL as the desktop/browser fallback in the href below.
+  return `geo:0,0?q=${encodeURIComponent(address)}`;
 }
 
 function describeErrorCode(
@@ -547,8 +549,6 @@ export function RsvpPage({ brandTitle, onBackToInvitation }: RsvpPageProps) {
 
                   <a
                     href={buildDirectionsUrl(venueAddress)}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#6F3F47]/45 bg-white px-8 py-3 text-xs font-medium tracking-[0.18em] uppercase text-[#6F3F47] transition-colors hover:border-[#6F3F47] hover:bg-[#6F3F47]/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6F3F47]"
                   >
                     <MapPin className="h-4 w-4" aria-hidden="true" />
