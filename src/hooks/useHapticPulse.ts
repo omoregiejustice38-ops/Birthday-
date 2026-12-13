@@ -19,7 +19,7 @@ function triggerHardwareVibration(durationMs: number): void {
   }
 
   try {
-    navigator.vibrate(durationMs);
+    navigator.vibrate([durationMs, 35, Math.round(durationMs * 1.25)]);
   } catch {
     // Fallback silently when vibration is disabled, blocked, or unsupported
   }
