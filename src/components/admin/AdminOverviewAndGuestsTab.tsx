@@ -25,6 +25,7 @@ import {
 } from '../../utils/csvExport';
 import { AdminEditRsvpModal, AdminGuestDetailModal } from './AdminGuestModals';
 import { AdminReassignModal } from './AdminReassignModal';
+import { VoucherDownloadButton } from '../rsvp/VoucherDownloadButton';
 
 interface AdminOverviewAndGuestsTabProps {
   token: string;
@@ -415,6 +416,7 @@ export function AdminOverviewAndGuestsTab({
             const anyCheckedIn = attList.some((a) => a.checked_in);
             const isConfirmed = rsvp.status === 'confirmed';
             const hasSeatsConfigured = overview.seats.length > 0;
+            const voucher = overview.vouchers.find((item) => item.rsvp_id === rsvp.id) ?? null;
 
             return (
               <article
@@ -468,6 +470,15 @@ export function AdminOverviewAndGuestsTab({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {isConfirmed && voucher && (
+                      <VoucherDownloadButton
+                        compact
+                        registration={voucher}
+                        eventDate={overview.event.starts_at ? new Date(overview.event.starts_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null}
+                        venueName={overview.event.venue_name}
+                        venueAddress={overview.event.venue_address}
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => setDetailTargetId(rsvp.id)}
