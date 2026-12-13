@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LightBloomTransition } from './components/opening/LightBloomTransition';
-import { OpeningScreen } from './components/opening/OpeningScreen';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+
+const LightBloomTransition = lazy(() => import('./components/opening/LightBloomTransition').then((module) => ({ default: module.LightBloomTransition })));
+const OpeningScreen = lazy(() => import('./components/opening/OpeningScreen').then((module) => ({ default: module.OpeningScreen })));
 import { invitationConfig } from './config/invitationConfig';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
-import { AdminPage } from './pages/AdminPage';
-import { InvitationPage } from './pages/InvitationPage';
-import { RsvpPage } from './pages/RsvpPage';
+const AdminPage = lazy(() => import('./pages/AdminPage').then((module) => ({ default: module.AdminPage })));
+const InvitationPage = lazy(() => import('./pages/InvitationPage').then((module) => ({ default: module.InvitationPage })));
+const RsvpPage = lazy(() => import('./pages/RsvpPage').then((module) => ({ default: module.RsvpPage })));
 import { stageOnePlaceholderRepository } from './services/invitationRepository';
 import type {
   AppRoute,
@@ -171,6 +172,7 @@ export default function App() {
       }
     >
       {/* Destination page stays mounted and ready underneath before the transition starts */}
+      <Suspense fallback={<div className="flex min-h-[100dvh] w-full items-center justify-center bg-[#faf7f5] px-6 text-center text-sm text-[#6b5a50]">Loading Forever Queen…</div>}>
       <div
         aria-hidden={!isRevealed}
         inert={!isRevealed ? true : undefined}
@@ -197,6 +199,7 @@ export default function App() {
           />
         )}
       </div>
+      </Suspense>
 
       {/* Stage One opaque blank opening screen */}
       {showOpeningCanvas && (
