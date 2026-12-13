@@ -16,9 +16,8 @@ app.get('/api/health/supabase', async (_req, res) => {
 app.use('/api/rsvp', createRsvpRouter());
 app.use('/api/admin', createAdminRouter());
 
-// Vercel's non-Next.js function routing does not support catch-all filenames.
-// vercel.json rewrites every /api/* request to this function and preserves the
-// original path in the internal "path" query parameter.
+// The original API path is carried through vercel.json's rewrite because
+// non-Next.js Vercel functions do not support catch-all filename routing.
 export default function handler(req: any, res: any) {
   const requestUrl = new URL(req.url || '/', 'http://vercel.internal');
   const originalApiPath = requestUrl.searchParams.get('path');
@@ -26,7 +25,8 @@ export default function handler(req: any, res: any) {
   if (originalApiPath) {
     requestUrl.searchParams.delete('path');
     const remainingQuery = requestUrl.searchParams.toString();
-    req.url = `/api/${originalApiPath.replace(/^\\/+/, '')}${remainingQuery ? `?${remainingQuery}` : ''}`;
+    const cleanApiPath = originalApiPath.split('/').filter(Boolean).join('/');
+    req.url = `/api/${cleanApiPath}${remainingQuery ? `?${remainingQuery}` : ''}`;
   }
 
   return app(req, res);
