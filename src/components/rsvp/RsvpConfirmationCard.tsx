@@ -1,5 +1,6 @@
 import { CheckCircle2, MapPin } from 'lucide-react';
 import type { VoucherRegistration } from '../../services/rsvpApi';
+import { VoucherDownloadButton } from './VoucherDownloadButton';
 
 interface RsvpConfirmationCardProps {
   confirmation: VoucherRegistration;
@@ -157,6 +158,16 @@ export function RsvpConfirmationCard({
             <span>Get Directions</span>
           </a>
         )}
+      </div>
+
+      {/* Downloadable guest voucher */}
+      <div className="mt-6 flex flex-col gap-2 rounded-2xl border border-[#7B5849]/20 bg-[#FCF9F8] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-[11px] font-medium tracking-[0.18em] uppercase text-[#7B5849]">Your attendance voucher</p>
+          <p className="mt-1 font-mono text-sm font-semibold text-[#6F3F47]">{confirmation.voucher_code}</p>
+          <p className="mt-1 text-xs text-[#5C4E4A]">{guests.some((guest) => guest.seatLabel || guest.seatNumber !== null) ? 'Your seating details are included.' : 'Seat allocation pending. Your voucher is valid without a seat number.'}</p>
+        </div>
+        <VoucherDownloadButton registration={confirmation} eventDate={[eventDateDisplay, eventTimeDisplay].filter(Boolean).join(' · ')} venueName={venueName} venueAddress={venueAddress} />
       </div>
 
       {/* Actions */}
