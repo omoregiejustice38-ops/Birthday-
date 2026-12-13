@@ -19,7 +19,12 @@ function triggerHardwareVibration(durationMs: number): void {
   }
 
   try {
-    navigator.vibrate([durationMs, 35, Math.round(durationMs * 1.25)]);
+    // A single short pulse is more consistently implemented than vibration patterns.
+    // The call is made synchronously from the press gesture (required by some browsers).
+    const didVibrate = navigator.vibrate(Math.max(0, Math.min(durationMs, 250)));
+    if (didVibrate === false && durationMs > 0) {
+      navigator.vibrate(55);
+    }
   } catch {
     // Fallback silently when vibration is disabled, blocked, or unsupported
   }
@@ -35,7 +40,8 @@ function triggerHardwareVibration(durationMs: number): void {
 export function useHapticPulse(config: HapticPulseConfig): UseHapticPulseResult {
   const isVibrationSupported =
     typeof navigator !== 'undefined' &&
-    typeof navigator.vibrate === 'function';
+    typeof navigator.vibrate === 'function' &&
+    (typeof window === 'undefined' || window.isSecureContext);
 
   const [visualPulseCount, setVisualPulseCount] = useState(0);
 
