@@ -33,11 +33,16 @@ const RELATIONSHIP_OPTIONS = [
 
 function buildDirectionsUrl(address: string): string {
   const destination = encodeURIComponent(address);
+  const webFallback = `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+
   if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
-    // Android opens the installed maps-app chooser where supported.
-    return `geo:0,0?q=${destination}`;
+    // Explicitly target Google Maps on Android instead of sending guests
+    // straight to the browser map page. Chrome uses the fallback only when
+    // the Maps app cannot handle the intent.
+    return `intent://maps.google.com/maps?daddr=${destination}&dirflg=d#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(webFallback)};end`;
   }
-  return `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+
+  return webFallback;
 }
 
 function describeErrorCode(
