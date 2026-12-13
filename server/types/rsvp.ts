@@ -10,9 +10,8 @@ export type VoucherStatus =
   | 'void';
 
 export interface AdminPrincipal {
-  id: string;
-  authUserId: string;
-  email: string;
+  id: string | null;
+  role: 'host_admin';
   fullName: string;
   isSuperAdmin: boolean;
 }
@@ -34,17 +33,6 @@ export interface EventSummary {
 export interface PublicEventAvailability {
   event: EventSummary;
   rsvpOpen: boolean;
-  requireInvitationEligibility: boolean;
-  configuredSeatCount: number;
-  reservedSeatCount: number;
-  availableSingleSeatCount: number;
-  hasConsecutivePairAvailable: boolean;
-}
-
-export interface EligibilityValidationInput {
-  eventSlug: string;
-  email?: string;
-  invitationCode?: string;
 }
 
 export interface RsvpSubmissionInput {
@@ -54,8 +42,7 @@ export interface RsvpSubmissionInput {
   phone?: string;
   partySize: number;
   companionName?: string;
-  invitationCode?: string;
-  categoryCode?: string;
+  categoryCode: string;
 }
 
 export interface RsvpLookupInput {
@@ -67,11 +54,9 @@ export interface RsvpLookupInput {
 export interface SeatAllocationResult {
   ok: boolean;
   errorCode?: string;
-  singleSeatsAvailable?: boolean;
-  availableSingleSeatCount?: number;
   rsvpReference?: string;
   voucherCode?: string;
   maxPartySize?: number;
-  maxAllowedGuests?: number;
+  remainingCapacity?: number;
   registration?: Record<string, unknown>;
 }

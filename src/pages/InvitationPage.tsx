@@ -18,7 +18,6 @@ interface InvitationPageProps {
   onUnlockMemoryLane: () => void;
   onRestartMemoryLanePuzzle: () => void;
   onNavigateToRsvp: () => void;
-  onReplayOpening: () => void;
 }
 
 /**
@@ -33,7 +32,6 @@ export function InvitationPage({
   onUnlockMemoryLane,
   onRestartMemoryLanePuzzle,
   onNavigateToRsvp,
-  onReplayOpening,
 }: InvitationPageProps) {
   return (
     <div
@@ -97,19 +95,11 @@ export function InvitationPage({
         <RsvpCtaSection onNavigateToRsvp={onNavigateToRsvp} />
       </main>
 
-      <footer className="mx-auto flex w-full max-w-xl flex-col items-center justify-between gap-3 border-t border-[#7B5849]/15 px-5 py-7 text-center sm:flex-row sm:px-8">
+      <footer className="mx-auto flex w-full max-w-xl items-center justify-center border-t border-[#7B5849]/15 px-5 py-7 text-center sm:px-8">
         <p className="text-xs tracking-[0.22em] uppercase text-[#7B5849]">
           {content.brandTitle} · {content.celebrantFirstName}{' '}
           {content.celebrantLastName}
         </p>
-
-        <button
-          type="button"
-          onClick={onReplayOpening}
-          className="min-h-[44px] px-4 py-2 text-xs font-medium tracking-[0.16em] uppercase text-[#6F3F47] underline-offset-4 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6F3F47]"
-        >
-          Replay Opening
-        </button>
       </footer>
     </div>
   );

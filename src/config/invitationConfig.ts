@@ -55,10 +55,10 @@ export const invitationConfig: {
       holdDurationMs: 2500,
     },
     haptics: {
-      pulseDurationMs: 14,
+      pulseDurationMs: 45,
       maxIntervalMs: 420,
       minIntervalMs: 85,
-      completionPulseMs: 24,
+      completionPulseMs: 120,
     },
     transition: {
       ringCompletePauseMs: 110,

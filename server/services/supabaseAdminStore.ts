@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getServiceRoleSupabaseClient } from '../supabaseClient.ts';
 import type {
-  EligibilityValidationInput,
   PublicEventAvailability,
   RsvpLookupInput,
   RsvpSubmissionInput,
@@ -84,51 +83,14 @@ export class SupabaseRsvpAndAdminStore {
     const client = this.getClient();
     const event = await this.resolvePublishedEventBySlug(slug);
 
-    const [{ data: settings }, { data: seats, error: seatsErr }] =
-      await Promise.all([
-        client
-          .from('event_settings')
-          .select('rsvp_open, require_invitation_eligibility')
-          .eq('event_id', event.id)
-          .maybeSingle(),
-        client
-          .from('seats')
-          .select('table_id, seat_number, status')
-          .eq('event_id', event.id),
-      ]);
+    const { data: settings, error: settingsErr } = await client
+      .from('event_settings')
+      .select('rsvp_open')
+      .eq('event_id', event.id)
+      .maybeSingle();
 
-    if (seatsErr) {
-      throw new DomainOperationError(seatsErr.message, 500);
-    }
-
-    const seatRows = seats ?? [];
-    const availableByTable = new Map<string, number[]>();
-    let reservedSeatCount = 0;
-    let availableSingleSeatCount = 0;
-
-    for (const row of seatRows) {
-      if (row.status === 'reserved') {
-        reservedSeatCount += 1;
-      } else if (row.status === 'available') {
-        availableSingleSeatCount += 1;
-        const list = availableByTable.get(row.table_id) ?? [];
-        list.push(row.seat_number);
-        availableByTable.set(row.table_id, list);
-      }
-    }
-
-    let hasConsecutivePairAvailable = false;
-    for (const numbers of availableByTable.values()) {
-      numbers.sort((a, b) => a - b);
-      for (let i = 1; i < numbers.length; i += 1) {
-        if (numbers[i] === numbers[i - 1] + 1) {
-          hasConsecutivePairAvailable = true;
-          break;
-        }
-      }
-      if (hasConsecutivePairAvailable) {
-        break;
-      }
+    if (settingsErr) {
+      throw new DomainOperationError(settingsErr.message, 500);
     }
 
     return {
@@ -140,36 +102,13 @@ export class SupabaseRsvpAndAdminStore {
         eventType: event.event_type,
         status: event.status,
         totalCapacity: event.total_capacity,
-        maxPartySize: event.max_party_size,
+        maxPartySize: Math.min(2, Math.max(1, Number(event.max_party_size ?? 2))),
         startsAt: event.starts_at,
         venueName: event.venue_name,
         venueAddress: event.venue_address,
       },
       rsvpOpen: settings?.rsvp_open ?? true,
-      requireInvitationEligibility:
-        settings?.require_invitation_eligibility ?? true,
-      configuredSeatCount: seatRows.length,
-      reservedSeatCount,
-      availableSingleSeatCount,
-      hasConsecutivePairAvailable,
     };
-  }
-
-  async validateEligibility(input: EligibilityValidationInput) {
-    const client = this.getClient();
-    const event = await this.resolvePublishedEventBySlug(input.eventSlug);
-
-    const { data, error } = await client.rpc('validate_guest_eligibility', {
-      p_event_id: event.id,
-      p_email: input.email?.trim() || null,
-      p_invitation_code: input.invitationCode?.trim() || null,
-    });
-
-    if (error) {
-      throw new DomainOperationError(error.message, 400);
-    }
-
-    return data;
   }
 
   async createRsvpWithSeatAllocation(
@@ -187,8 +126,8 @@ export class SupabaseRsvpAndAdminStore {
         p_phone: input.phone?.trim() || null,
         p_party_size: input.partySize,
         p_companion_name: input.companionName?.trim() || null,
-        p_invitation_code: input.invitationCode?.trim() || null,
-        p_category_code: input.categoryCode?.trim() || null,
+        p_invitation_code: null,
+        p_category_code: input.categoryCode.trim().toLowerCase(),
       }
     );
 
@@ -218,10 +157,10 @@ export class SupabaseRsvpAndAdminStore {
 
   // --- Admin operations (caller already authenticated & authorized via requireAdminAuth) ---
 
-  async listAdminEvents(adminId: string, isSuperAdmin: boolean) {
+  async listAdminEvents(adminId: string | null, isSuperAdmin: boolean) {
     const client = this.getClient();
 
-    if (isSuperAdmin) {
+    if (isSuperAdmin || !adminId) {
       const { data, error } = await client
         .from('events')
         .select('*')
@@ -259,6 +198,8 @@ export class SupabaseRsvpAndAdminStore {
       tablesRes,
       seatsRes,
       categoriesRes,
+      categoryZoneRulesRes,
+      categoryTableRulesRes,
       eligibilityRes,
       rsvpsRes,
       attendeesRes,
@@ -291,6 +232,16 @@ export class SupabaseRsvpAndAdminStore {
         .eq('event_id', eventId)
         .order('sort_order', { ascending: true }),
       client
+        .from('category_zone_rules')
+        .select('*')
+        .eq('event_id', eventId)
+        .order('priority', { ascending: true }),
+      client
+        .from('category_table_rules')
+        .select('*')
+        .eq('event_id', eventId)
+        .order('priority', { ascending: true }),
+      client
         .from('invitation_eligibility')
         .select('*')
         .eq('event_id', eventId)
@@ -318,23 +269,107 @@ export class SupabaseRsvpAndAdminStore {
     const seats = seatsRes.data ?? [];
     const tables = tablesRes.data ?? [];
     const rsvps = rsvpsRes.data ?? [];
+    const attendees = attendeesRes.data ?? [];
+    const categories = categoriesRes.data ?? [];
 
     const activeTableCapacity = tables
       .filter((t) => t.is_active)
       .reduce((sum, t) => sum + Number(t.capacity ?? 0), 0);
 
+    const confirmedList = rsvps.filter((r) => r.status === 'confirmed');
+    const confirmedRsvpIds = new Set(confirmedList.map((r) => r.id));
+    const confirmedAttendees = attendees.filter((a) =>
+      confirmedRsvpIds.has(a.rsvp_id)
+    );
+
+    const totalRegisteredGuests = confirmedList.reduce(
+      (sum, r) => sum + Number(r.party_size ?? 0),
+      0
+    );
+    const soloRsvps = confirmedList.filter(
+      (r) => Number(r.party_size) === 1
+    ).length;
+    const withCompanionRsvps = confirmedList.filter(
+      (r) => Number(r.party_size) === 2
+    ).length;
+    const totalCompanionAttendees = confirmedAttendees.filter(
+      (a) => !a.is_primary
+    ).length;
+    const checkedInAttendees = confirmedAttendees.filter(
+      (a) => a.checked_in
+    ).length;
+    const awaitingCheckinAttendees = Math.max(
+      0,
+      totalRegisteredGuests - checkedInAttendees
+    );
+    const totalCapacity = Number(eventRes.data.total_capacity ?? 0);
+    const remainingCapacity = Math.max(0, totalCapacity - totalRegisteredGuests);
+
+    const checkedInByRsvpId = new Map<string, number>();
+    for (const att of confirmedAttendees) {
+      if (att.checked_in) {
+        checkedInByRsvpId.set(
+          att.rsvp_id,
+          (checkedInByRsvpId.get(att.rsvp_id) ?? 0) + 1
+        );
+      }
+    }
+
+    const categoryBreakdown = categories
+      .filter((c) => c.is_active)
+      .map((cat) => {
+        const matching = confirmedList.filter((r) => r.category_id === cat.id);
+        return {
+          categoryId: cat.id as string,
+          code: cat.code as string,
+          label: cat.label as string,
+          submissions: matching.length,
+          attendees: matching.reduce(
+            (sum, r) => sum + Number(r.party_size ?? 0),
+            0
+          ),
+          checkedIn: matching.reduce(
+            (sum, r) => sum + (checkedInByRsvpId.get(r.id) ?? 0),
+            0
+          ),
+        };
+      });
+
+    const unassignedRsvps = confirmedList.filter((r) => !r.category_id);
+    if (unassignedRsvps.length > 0) {
+      categoryBreakdown.push({
+        categoryId: 'unassigned',
+        code: 'unassigned',
+        label: 'Unspecified',
+        submissions: unassignedRsvps.length,
+        attendees: unassignedRsvps.reduce(
+          (sum, r) => sum + Number(r.party_size ?? 0),
+          0
+        ),
+        checkedIn: unassignedRsvps.reduce(
+          (sum, r) => sum + (checkedInByRsvpId.get(r.id) ?? 0),
+          0
+        ),
+      });
+    }
+
     const metrics = {
-      totalCapacity: eventRes.data.total_capacity,
+      totalCapacity,
+      remainingCapacity,
       configuredActiveTableCapacity: activeTableCapacity,
-      unconfiguredCapacity: Math.max(
-        0,
-        Number(eventRes.data.total_capacity) - activeTableCapacity
-      ),
+      unconfiguredCapacity: Math.max(0, totalCapacity - activeTableCapacity),
       reservedSeats: seats.filter((s) => s.status === 'reserved').length,
       availableSeats: seats.filter((s) => s.status === 'available').length,
       blockedSeats: seats.filter((s) => s.status === 'blocked').length,
-      confirmedRsvps: rsvps.filter((r) => r.status === 'confirmed').length,
+      confirmedRsvps: confirmedList.length,
+      totalRegisteredGuests,
+      soloRsvps,
+      withCompanionRsvps,
+      totalCompanionAttendees,
+      checkedInAttendees,
+      awaitingCheckinAttendees,
       cancelledRsvps: rsvps.filter((r) => r.status === 'cancelled').length,
+      categoryBreakdown,
     };
 
     return {
@@ -344,10 +379,12 @@ export class SupabaseRsvpAndAdminStore {
       zones: zonesRes.data ?? [],
       tables,
       seats,
-      categories: categoriesRes.data ?? [],
+      categories,
+      categoryZoneRules: categoryZoneRulesRes.data ?? [],
+      categoryTableRules: categoryTableRulesRes.data ?? [],
       eligibilityRecords: eligibilityRes.data ?? [],
       rsvps,
-      attendees: attendeesRes.data ?? [],
+      attendees,
       vouchers: vouchersRes.data ?? [],
     };
   }

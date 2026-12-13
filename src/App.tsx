@@ -3,6 +3,7 @@ import { LightBloomTransition } from './components/opening/LightBloomTransition'
 import { OpeningScreen } from './components/opening/OpeningScreen';
 import { invitationConfig } from './config/invitationConfig';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
+import { AdminPage } from './pages/AdminPage';
 import { InvitationPage } from './pages/InvitationPage';
 import { RsvpPage } from './pages/RsvpPage';
 import { stageOnePlaceholderRepository } from './services/invitationRepository';
@@ -14,13 +15,34 @@ import type {
   OpeningExperiencePhase,
 } from './types/invitation';
 
+function resolveRouteFromPathname(pathname: string): AppRoute {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  if (clean === '/admin' || clean.startsWith('/admin/')) {
+    return 'admin';
+  }
+  if (clean === '/rsvp' || clean.startsWith('/rsvp/')) {
+    return 'rsvp';
+  }
+  return 'invitation';
+}
+
+function pathForRoute(route: AppRoute): string {
+  if (route === 'admin') return '/admin';
+  if (route === 'rsvp') return '/rsvp';
+  return '/';
+}
+
 export default function App() {
   const prefersReducedMotion = usePrefersReducedMotion();
+  const initialRoute = resolveRouteFromPathname(window.location.pathname);
 
-  const [phase, setPhase] = useState<OpeningExperiencePhase>('sequence');
-  const [showOpeningCanvas, setShowOpeningCanvas] = useState(true);
-  const [openingRunId, setOpeningRunId] = useState(0);
-  const [route, setRoute] = useState<AppRoute>('invitation');
+  const [phase, setPhase] = useState<OpeningExperiencePhase>(
+    initialRoute === 'invitation' ? 'sequence' : 'revealed'
+  );
+  const [showOpeningCanvas, setShowOpeningCanvas] = useState(
+    initialRoute === 'invitation'
+  );
+  const [route, setRoute] = useState<AppRoute>(initialRoute);
 
   const [content, setContent] = useState<CelebrationContentPlaceholder>(
     invitationConfig.placeholderCelebration
@@ -31,7 +53,7 @@ export default function App() {
     []
   );
 
-  const transitionTriggeredRef = useRef(false);
+  const transitionTriggeredRef = useRef(initialRoute !== 'invitation');
 
   // Preload repository state so the destination page is ready before transition
   useEffect(() => {
@@ -57,6 +79,34 @@ export default function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextRoute = resolveRouteFromPathname(window.location.pathname);
+      setRoute(nextRoute);
+      if (nextRoute !== 'invitation') {
+        transitionTriggeredRef.current = true;
+        setShowOpeningCanvas(false);
+        setPhase('revealed');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateTo = useCallback((nextRoute: AppRoute) => {
+    const targetPath = pathForRoute(nextRoute);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    if (nextRoute !== 'invitation') {
+      transitionTriggeredRef.current = true;
+      setShowOpeningCanvas(false);
+      setPhase('revealed');
+    }
+    setRoute(nextRoute);
+    window.scrollTo({ top: 0 });
   }, []);
 
   const handleUnlockMemoryLane = useCallback(() => {
@@ -99,24 +149,16 @@ export default function App() {
     setPhase('revealed');
   }, []);
 
-  const handleReplayOpening = useCallback(() => {
-    transitionTriggeredRef.current = false;
-    setRoute('invitation');
-    setShowOpeningCanvas(true);
-    setPhase('sequence');
-    setOpeningRunId((id) => id + 1);
-    window.scrollTo({ top: 0 });
-  }, []);
-
   const handleNavigateToRsvp = useCallback(() => {
-    setRoute('rsvp');
-    window.scrollTo({ top: 0 });
-  }, []);
+    navigateTo('rsvp');
+  }, [navigateTo]);
 
   const handleBackToInvitation = useCallback(() => {
-    setRoute('invitation');
-    window.scrollTo({ top: 0 });
-  }, []);
+    transitionTriggeredRef.current = true;
+    setShowOpeningCanvas(false);
+    setPhase('revealed');
+    navigateTo('invitation');
+  }, [navigateTo]);
 
   const isRevealed = phase === 'revealed';
 
@@ -142,10 +184,14 @@ export default function App() {
             onUnlockMemoryLane={handleUnlockMemoryLane}
             onRestartMemoryLanePuzzle={handleRestartMemoryLanePuzzle}
             onNavigateToRsvp={handleNavigateToRsvp}
-            onReplayOpening={handleReplayOpening}
+          />
+        ) : route === 'rsvp' ? (
+          <RsvpPage
+            brandTitle={content.brandTitle}
+            onBackToInvitation={handleBackToInvitation}
           />
         ) : (
-          <RsvpPage
+          <AdminPage
             brandTitle={content.brandTitle}
             onBackToInvitation={handleBackToInvitation}
           />
@@ -155,7 +201,6 @@ export default function App() {
       {/* Stage One opaque blank opening screen */}
       {showOpeningCanvas && (
         <OpeningScreen
-          key={openingRunId}
           config={invitationConfig.opening}
           phase={phase}
           prefersReducedMotion={prefersReducedMotion}

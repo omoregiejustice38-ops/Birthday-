@@ -15,6 +15,9 @@ interface UseLongPressResult {
   isCompleted: boolean;
   progress: number;
   bindHandlers: {
+    onTouchStart: (e: React.TouchEvent<HTMLButtonElement>) => void;
+    onTouchEnd: (e: React.TouchEvent<HTMLButtonElement>) => void;
+    onTouchCancel: (e: React.TouchEvent<HTMLButtonElement>) => void;
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => void;
     onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => void;
     onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => void;
@@ -45,6 +48,7 @@ export function useLongPress({
   const [progress, setProgress] = useState(0);
 
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const activeTouchIdRef = useRef<number | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activeKeyRef = useRef<string | null>(null);
   const pressingRef = useRef(false);
@@ -78,6 +82,7 @@ export function useLongPress({
         return;
       }
       pressingRef.current = false;
+      activeTouchIdRef.current = null;
       activePointerIdRef.current = null;
       activeKeyRef.current = null;
       startTimeRef.current = null;
@@ -99,6 +104,7 @@ export function useLongPress({
     }
     completedRef.current = true;
     pressingRef.current = false;
+    activeTouchIdRef.current = null;
     activePointerIdRef.current = null;
     activeKeyRef.current = null;
     startTimeRef.current = null;
@@ -157,6 +163,7 @@ export function useLongPress({
     stopAnimationFrame();
     pressingRef.current = false;
     completedRef.current = false;
+    activeTouchIdRef.current = null;
     activePointerIdRef.current = null;
     activeKeyRef.current = null;
     startTimeRef.current = null;
@@ -208,6 +215,52 @@ export function useLongPress({
       stopAnimationFrame();
     };
   }, [stopAnimationFrame]);
+
+  const onTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLButtonElement>) => {
+      if (disabled || completedRef.current || pressingRef.current) {
+        return;
+      }
+      const touch = e.changedTouches[0];
+      if (!touch) {
+        return;
+      }
+      buttonRef.current = e.currentTarget;
+      activeTouchIdRef.current = touch.identifier;
+      beginHold();
+    },
+    [beginHold, disabled]
+  );
+
+  const onTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLButtonElement>) => {
+      if (activeTouchIdRef.current === null) {
+        return;
+      }
+      const ended = Array.from(e.changedTouches).some(
+        (t) => t.identifier === activeTouchIdRef.current
+      );
+      if (ended) {
+        cancelHold(true);
+      }
+    },
+    [cancelHold]
+  );
+
+  const onTouchCancel = useCallback(
+    (e: React.TouchEvent<HTMLButtonElement>) => {
+      if (activeTouchIdRef.current === null) {
+        return;
+      }
+      const cancelled = Array.from(e.changedTouches).some(
+        (t) => t.identifier === activeTouchIdRef.current
+      );
+      if (cancelled) {
+        cancelHold(true);
+      }
+    },
+    [cancelHold]
+  );
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -335,6 +388,9 @@ export function useLongPress({
     isCompleted,
     progress,
     bindHandlers: {
+      onTouchStart,
+      onTouchEnd,
+      onTouchCancel,
       onPointerDown,
       onPointerUp,
       onPointerCancel,

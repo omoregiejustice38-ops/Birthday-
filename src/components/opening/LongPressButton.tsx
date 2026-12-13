@@ -450,12 +450,12 @@ export function LongPressButton({
         {/* Embossed handwritten signature-like center wordmark */}
         <span
           style={{
-            fontFamily: "'Alex Brush', 'Cormorant Garamond', cursive",
+            fontFamily: "'Dancing Script', 'Cormorant Garamond', cursive",
             color: textColor,
             textShadow:
               '0 1.2px 1.6px rgba(32, 14, 11, 0.85), 0 -0.6px 0 rgba(255, 245, 234, 0.36)',
           }}
-          className="relative z-10 flex -rotate-3 flex-col items-center justify-center text-center text-[25px] sm:text-[29px] font-normal leading-[0.86] tracking-[0.01em] select-none"
+          className="relative z-10 flex -rotate-3 flex-col items-center justify-center text-center text-[22px] sm:text-[26px] font-semibold leading-[1.02] tracking-[0.015em] select-none"
         >
           {config.label.split(' ').map((word, idx) => (
             <span

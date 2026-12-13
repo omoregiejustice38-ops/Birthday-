@@ -27,9 +27,16 @@ function handleRouteError(res: Response, err: unknown): void {
   res.status(500).json({ ok: false, error: message });
 }
 
+const VALID_RELATIONSHIPS = new Set([
+  'family',
+  'friend',
+  'cousin',
+  'church',
+  'other',
+]);
+
 export interface RsvpStoreContract {
   getPublicEventAvailability: SupabaseRsvpAndAdminStore['getPublicEventAvailability'];
-  validateEligibility: SupabaseRsvpAndAdminStore['validateEligibility'];
   createRsvpWithSeatAllocation: SupabaseRsvpAndAdminStore['createRsvpWithSeatAllocation'];
   lookupGuestRsvp: SupabaseRsvpAndAdminStore['lookupGuestRsvp'];
 }
@@ -39,7 +46,7 @@ export function createRsvpRouter(
 ): Router {
   const router = Router();
 
-  // Public non-PII event summary & live availability metrics
+  // Public non-PII event summary & open RSVP status
   router.get('/event/:slug', async (req, res) => {
     const slug = typeof req.params.slug === 'string' ? req.params.slug.trim() : '';
     if (!slug) {
@@ -55,44 +62,7 @@ export function createRsvpRouter(
     }
   });
 
-  // Validate invitation eligibility (via invitation records; no email verification)
-  router.post('/eligibility', async (req, res) => {
-    const { eventSlug, email, invitationCode } = req.body ?? {};
-    if (typeof eventSlug !== 'string' || !eventSlug.trim()) {
-      res.status(400).json({ ok: false, error: 'eventSlug is required.' });
-      return;
-    }
-
-    const cleanEmail = typeof email === 'string' ? email.trim() : '';
-    const cleanCode =
-      typeof invitationCode === 'string' ? invitationCode.trim() : '';
-
-    if (!cleanEmail && !cleanCode) {
-      res.status(400).json({
-        ok: false,
-        error: 'Either email or invitationCode is required.',
-      });
-      return;
-    }
-
-    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
-      res.status(400).json({ ok: false, error: 'Invalid email address.' });
-      return;
-    }
-
-    try {
-      const result = await store.validateEligibility({
-        eventSlug,
-        email: cleanEmail || undefined,
-        invitationCode: cleanCode || undefined,
-      });
-      res.status(200).json(result);
-    } catch (err) {
-      handleRouteError(res, err);
-    }
-  });
-
-  // Register RSVP + atomic consecutive seat allocation + voucher creation
+  // Direct RSVP registration (no invitation codes or seat-booking steps)
   router.post('/register', async (req, res) => {
     const {
       eventSlug,
@@ -101,7 +71,6 @@ export function createRsvpRouter(
       phone,
       partySize,
       companionName,
-      invitationCode,
       categoryCode,
     } = req.body ?? {};
 
@@ -110,33 +79,39 @@ export function createRsvpRouter(
       return;
     }
     if (typeof primaryName !== 'string' || !primaryName.trim()) {
-      res.status(400).json({ ok: false, error: 'primaryName is required.' });
+      res.status(400).json({ ok: false, error: 'Your full name is required.' });
       return;
     }
     if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-      res.status(400).json({ ok: false, error: 'A valid email is required.' });
+      res.status(400).json({ ok: false, error: 'A valid email address is required.' });
+      return;
+    }
+
+    const cleanCategoryCode =
+      typeof categoryCode === 'string' ? categoryCode.trim().toLowerCase() : '';
+    if (!cleanCategoryCode || !VALID_RELATIONSHIPS.has(cleanCategoryCode)) {
+      res.status(400).json({
+        ok: false,
+        errorCode: 'INVALID_RELATIONSHIP',
+        error: 'Please select your relationship to the celebrant.',
+      });
       return;
     }
 
     const parsedPartySize = Number(partySize);
-    if (!Number.isInteger(parsedPartySize) || parsedPartySize < 1 || parsedPartySize > 10) {
+    if (!Number.isInteger(parsedPartySize) || parsedPartySize < 1 || parsedPartySize > 2) {
       res.status(400).json({
         ok: false,
-        error: 'partySize must be a valid positive integer.',
+        errorCode: 'INVALID_PARTY_SIZE',
+        error: 'Attendance is limited to 1 or 2 people total.',
       });
       return;
     }
-    if (
-      parsedPartySize > 1 &&
-      (typeof companionName !== 'string' || !companionName.trim())
-    ) {
-      res.status(400).json({
-        ok: false,
-        errorCode: 'COMPANION_NAME_REQUIRED',
-        error: 'Companion name is required for multi-guest reservations.',
-      });
-      return;
-    }
+
+    const cleanCompanionName =
+      typeof companionName === 'string' && companionName.trim()
+        ? companionName.trim()
+        : undefined;
 
     try {
       const result = await store.createRsvpWithSeatAllocation({
@@ -145,30 +120,19 @@ export function createRsvpRouter(
         email: email.trim(),
         phone: typeof phone === 'string' ? phone.trim() : undefined,
         partySize: parsedPartySize,
-        companionName:
-          typeof companionName === 'string' ? companionName.trim() : undefined,
-        invitationCode:
-          typeof invitationCode === 'string'
-            ? invitationCode.trim()
-            : undefined,
-        categoryCode:
-          typeof categoryCode === 'string' ? categoryCode.trim() : undefined,
+        companionName: cleanCompanionName,
+        categoryCode: cleanCategoryCode,
       });
 
       if (!result.ok) {
         if (
-          result.errorCode === 'INSUFFICIENT_SEATS_FOR_PARTY' ||
           result.errorCode === 'EVENT_AT_CAPACITY' ||
           result.errorCode === 'DUPLICATE_REGISTRATION'
         ) {
           res.status(409).json(result);
           return;
         }
-        if (
-          result.errorCode === 'INVITATION_NOT_ELIGIBLE' ||
-          result.errorCode === 'INVITATION_REVOKED' ||
-          result.errorCode === 'RSVP_CLOSED'
-        ) {
+        if (result.errorCode === 'RSVP_CLOSED') {
           res.status(403).json(result);
           return;
         }
@@ -182,7 +146,7 @@ export function createRsvpRouter(
     }
   });
 
-  // Returning guest lookup without creating a duplicate RSVP
+  // Lookup existing RSVP confirmation by email (no invitation codes)
   router.post('/lookup', async (req, res) => {
     const { eventSlug, email, rsvpReference } = req.body ?? {};
     if (typeof eventSlug !== 'string' || !eventSlug.trim()) {
@@ -190,7 +154,7 @@ export function createRsvpRouter(
       return;
     }
     if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-      res.status(400).json({ ok: false, error: 'A valid email is required.' });
+      res.status(400).json({ ok: false, error: 'A valid email address is required.' });
       return;
     }
 

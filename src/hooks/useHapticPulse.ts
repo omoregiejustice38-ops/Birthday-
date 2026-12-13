@@ -10,10 +10,27 @@ interface UseHapticPulseResult {
   stopPulses: () => void;
 }
 
+function triggerHardwareVibration(durationMs: number): void {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.vibrate !== 'function'
+  ) {
+    return;
+  }
+
+  try {
+    navigator.vibrate(durationMs);
+  } catch {
+    // Fallback silently when vibration is disabled, blocked, or unsupported
+  }
+}
+
 /**
- * Coordinates progressive discrete pulse timing during a long press.
- * Calls `navigator.vibrate` where supported and emits a synchronized visual pulse
- * counter so unsupported browsers (such as iOS Safari) receive subtle visual-only feedback.
+ * Coordinates crisp, non-looping haptic feedback for long-press interactions:
+ * 1. Fires a noticeable initial vibration synchronously on press start.
+ * 2. Prevents repeated vibration loops while the user continues holding.
+ * 3. Fires a distinct, stronger vibration when the long press completes.
+ * Safely degrades to visual-only pulse cues when `navigator.vibrate` is unavailable.
  */
 export function useHapticPulse(config: HapticPulseConfig): UseHapticPulseResult {
   const isVibrationSupported =
@@ -23,115 +40,53 @@ export function useHapticPulse(config: HapticPulseConfig): UseHapticPulseResult 
   const [visualPulseCount, setVisualPulseCount] = useState(0);
 
   const activeRef = useRef(false);
-  const progressRef = useRef(0);
-  const timerRef = useRef<number | null>(null);
+  const completedRef = useRef(false);
   const configRef = useRef(config);
   configRef.current = config;
 
-  const clearScheduledTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  const cancelHardwareVibration = useCallback(() => {
-    if (
-      typeof navigator !== 'undefined' &&
-      typeof navigator.vibrate === 'function'
-    ) {
-      try {
-        navigator.vibrate(0);
-      } catch {
-        // Ignore environments where vibration calls are restricted
-      }
-    }
-  }, []);
-
-  const triggerSinglePulse = useCallback((durationMs: number) => {
-    setVisualPulseCount((count) => count + 1);
-    if (
-      typeof navigator !== 'undefined' &&
-      typeof navigator.vibrate === 'function'
-    ) {
-      try {
-        navigator.vibrate(durationMs);
-      } catch {
-        // Fallback silently to visual-only pulse
-      }
-    }
-  }, []);
-
-  const scheduleNextPulse = useCallback(() => {
-    if (!activeRef.current) {
+  const startPulses = useCallback(() => {
+    if (activeRef.current || completedRef.current) {
       return;
     }
-
-    const { pulseDurationMs, maxIntervalMs, minIntervalMs } = configRef.current;
-    const clampedProgress = Math.max(0, Math.min(1, progressRef.current));
-
-    // Gradually shorten the interval between pulses as the hold progresses
-    const easedProgress = Math.pow(clampedProgress, 1.15);
-    const nextInterval = Math.round(
-      maxIntervalMs - (maxIntervalMs - minIntervalMs) * easedProgress
-    );
-
-    timerRef.current = window.setTimeout(() => {
-      if (!activeRef.current) {
-        return;
-      }
-      triggerSinglePulse(pulseDurationMs);
-      scheduleNextPulse();
-    }, nextInterval);
-  }, [triggerSinglePulse]);
-
-  const startPulses = useCallback(() => {
-    clearScheduledTimer();
     activeRef.current = true;
-    progressRef.current = 0;
 
-    // Immediate gentle initial pulse on press start
-    triggerSinglePulse(configRef.current.pulseDurationMs);
-    scheduleNextPulse();
-  }, [clearScheduledTimer, scheduleNextPulse, triggerSinglePulse]);
+    // Trigger initial tactile vibration synchronously within the user touch/pointer gesture
+    triggerHardwareVibration(configRef.current.pulseDurationMs);
+    setVisualPulseCount((count) => count + 1);
+  }, []);
 
-  const updateProgress = useCallback((progress: number) => {
-    progressRef.current = Math.max(0, Math.min(1, progress));
+  const updateProgress = useCallback((_progress: number) => {
+    // Intentionally does not re-trigger hardware vibration during hold
   }, []);
 
   const stopPulses = useCallback(() => {
+    if (!activeRef.current) {
+      return;
+    }
     activeRef.current = false;
-    progressRef.current = 0;
-    clearScheduledTimer();
-    cancelHardwareVibration();
-  }, [cancelHardwareVibration, clearScheduledTimer]);
+    triggerHardwareVibration(0);
+  }, []);
 
   const completePulses = useCallback(() => {
-    activeRef.current = false;
-    progressRef.current = 1;
-    clearScheduledTimer();
-    cancelHardwareVibration();
-
-    if (
-      typeof navigator !== 'undefined' &&
-      typeof navigator.vibrate === 'function'
-    ) {
-      try {
-        navigator.vibrate(configRef.current.completionPulseMs);
-      } catch {
-        // Fallback silently
-      }
+    if (completedRef.current) {
+      return;
     }
+    completedRef.current = true;
+    activeRef.current = false;
+
+    // Distinct, stronger completion pulse (no preceding vibrate(0) cancellation race)
+    triggerHardwareVibration(configRef.current.completionPulseMs);
     setVisualPulseCount((count) => count + 1);
-  }, [cancelHardwareVibration, clearScheduledTimer]);
+  }, []);
 
   useEffect(() => {
     return () => {
-      activeRef.current = false;
-      clearScheduledTimer();
-      cancelHardwareVibration();
+      if (activeRef.current) {
+        activeRef.current = false;
+        triggerHardwareVibration(0);
+      }
     };
-  }, [cancelHardwareVibration, clearScheduledTimer]);
+  }, []);
 
   return {
     isVibrationSupported,

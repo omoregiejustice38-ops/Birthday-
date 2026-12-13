@@ -6,13 +6,22 @@ import {
   type AuthenticatedAdminRequest,
 } from '../middleware/requireAdminAuth.ts';
 import {
+  AdminLoginRateLimiter,
+  getSharedHostAdminPrincipal,
+  issueAdminSessionToken,
+  revokeAdminSessionToken,
+} from '../services/adminAuth.ts';
+import {
   DomainOperationError,
   ResourceNotFoundError,
   ServiceConfigurationError,
   SupabaseRsvpAndAdminStore,
   defaultRsvpAdminStore,
 } from '../services/supabaseAdminStore.ts';
+import { hasAdminPassword, verifyAdminPassword } from '../supabaseClient.ts';
 import type { AdminEventRole, AdminPrincipal } from '../types/rsvp.ts';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function handleAdminError(res: Response, err: unknown): void {
   if (err instanceof ServiceConfigurationError) {
@@ -51,13 +60,160 @@ export type EventPermissionChecker = (
   allowedRoles?: AdminEventRole[]
 ) => Promise<{ authorized: boolean; statusCode: number; error?: string }>;
 
+export interface AdminLoginSuccess {
+  ok: true;
+  accessToken: string;
+  expiresAt: number;
+  expiresInSeconds: number;
+  admin: AdminPrincipal;
+}
+
+export interface AdminLoginFailure {
+  ok: false;
+  statusCode: number;
+  errorCode?: string;
+  error: string;
+}
+
+export type AdminLoginHandler = (
+  password: string
+) => Promise<AdminLoginSuccess | AdminLoginFailure>;
+
+export async function defaultAdminLoginHandler(
+  password: string
+): Promise<AdminLoginSuccess | AdminLoginFailure> {
+  if (!hasAdminPassword()) {
+    return {
+      ok: false,
+      statusCode: 503,
+      errorCode: 'ADMIN_PASSWORD_NOT_CONFIGURED',
+      error:
+        'Administrator password is not configured on the server. Set ADMIN_PASSWORD in your environment variables.',
+    };
+  }
+
+  if (!verifyAdminPassword(password)) {
+    return {
+      ok: false,
+      statusCode: 401,
+      errorCode: 'INVALID_PASSWORD',
+      error: 'Incorrect administrator password.',
+    };
+  }
+
+  const session = issueAdminSessionToken();
+  return {
+    ok: true,
+    accessToken: session.accessToken,
+    expiresAt: session.expiresAt,
+    expiresInSeconds: session.expiresInSeconds,
+    admin: getSharedHostAdminPrincipal(),
+  };
+}
+
 export function createAdminRouter(
   store: AdminStoreContract = defaultRsvpAdminStore,
   authMiddleware: AdminAuthMiddleware = requireAdminAuth,
-  checkEventPermission: EventPermissionChecker = assertEventAdminPermission
+  checkEventPermission: EventPermissionChecker = assertEventAdminPermission,
+  loginHandler: AdminLoginHandler = defaultAdminLoginHandler,
+  options?: {
+    rateLimiter?: AdminLoginRateLimiter;
+    passwordConfiguredFn?: () => boolean;
+    revokeSessionFn?: (token: string) => boolean;
+  }
 ): Router {
   const router = Router();
+  const rateLimiter = options?.rateLimiter ?? new AdminLoginRateLimiter();
+  const isPasswordConfigured =
+    options?.passwordConfiguredFn ?? hasAdminPassword;
+  const revokeSession = options?.revokeSessionFn ?? revokeAdminSessionToken;
+
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  // Public non-sensitive check indicating only whether ADMIN_PASSWORD is configured
+  router.get('/auth-status', (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      passwordConfigured: isPasswordConfigured(),
+    });
+  });
+
+  router.post('/login', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const limitStatus = rateLimiter.check(clientIp);
+    if (!limitStatus.allowed) {
+      res.setHeader('Retry-After', String(limitStatus.retryAfterSeconds));
+      res.status(429).json({
+        ok: false,
+        errorCode: 'RATE_LIMITED',
+        retryAfterSeconds: limitStatus.retryAfterSeconds,
+        error: `Too many incorrect password attempts. Try again in ${Math.ceil(limitStatus.retryAfterSeconds / 60)} minute(s).`,
+      });
+      return;
+    }
+
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!password) {
+      res.status(400).json({
+        ok: false,
+        error: 'Administrator password is required.',
+      });
+      return;
+    }
+
+    try {
+      const result = await loginHandler(password);
+      if (!result.ok) {
+        const failure = result as AdminLoginFailure;
+        if (failure.statusCode === 401) {
+          const failureLimit = rateLimiter.recordFailure(clientIp);
+          if (failureLimit.locked) {
+            res.setHeader(
+              'Retry-After',
+              String(failureLimit.retryAfterSeconds)
+            );
+            res.status(429).json({
+              ok: false,
+              errorCode: 'RATE_LIMITED',
+              retryAfterSeconds: failureLimit.retryAfterSeconds,
+              error: `Too many incorrect password attempts. Try again in ${Math.ceil(failureLimit.retryAfterSeconds / 60)} minute(s).`,
+            });
+            return;
+          }
+        }
+        res.status(failure.statusCode).json({
+          ok: false,
+          errorCode: failure.errorCode,
+          error: failure.error,
+        });
+        return;
+      }
+
+      rateLimiter.reset(clientIp);
+      res.status(200).json(result);
+    } catch (err) {
+      handleAdminError(res, err);
+    }
+  });
+
+  // Protect every remaining /api/admin/* endpoint
   router.use(authMiddleware);
+
+  router.post('/logout', (req: AuthenticatedAdminRequest, res) => {
+    const token =
+      req.adminSessionToken ??
+      (req.headers.authorization?.startsWith('Bearer ')
+        ? req.headers.authorization.slice('Bearer '.length).trim()
+        : '');
+    if (token) {
+      revokeSession(token);
+    }
+    res.status(200).json({ ok: true });
+  });
 
   async function ensureEventAccess(
     req: AuthenticatedAdminRequest,
@@ -84,7 +240,11 @@ export function createAdminRouter(
   }
 
   router.get('/me', (req: AuthenticatedAdminRequest, res) => {
-    res.status(200).json({ ok: true, admin: req.adminPrincipal });
+    res.status(200).json({
+      ok: true,
+      admin: req.adminPrincipal,
+      expiresAt: req.adminSessionExpiresAt ?? null,
+    });
   });
 
   router.get('/events', async (req: AuthenticatedAdminRequest, res) => {
@@ -572,6 +732,137 @@ export function createAdminRouter(
           p_admin_user_id: access.principal.id,
         });
         res.status(200).json(result);
+      } catch (err) {
+        handleAdminError(res, err);
+      }
+    }
+  );
+
+  router.patch(
+    '/events/:eventId/rsvps/:rsvpId',
+    async (req: AuthenticatedAdminRequest, res) => {
+      const access = await ensureEventAccess(req, res, ['owner', 'manager']);
+      if (!access) return;
+
+      const rsvpId =
+        typeof req.params.rsvpId === 'string' ? req.params.rsvpId.trim() : '';
+      if (!isValidUuid(rsvpId)) {
+        res.status(400).json({ ok: false, error: 'Invalid rsvpId format.' });
+        return;
+      }
+
+      const {
+        primaryName,
+        email,
+        phone = null,
+        categoryCode = null,
+        partySize,
+        companionName = null,
+      } = req.body ?? {};
+
+      if (typeof primaryName !== 'string' || !primaryName.trim()) {
+        res.status(400).json({
+          ok: false,
+          error: 'Primary guest full name is required.',
+        });
+        return;
+      }
+
+      const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+        res.status(400).json({
+          ok: false,
+          error: 'A valid email address is required.',
+        });
+        return;
+      }
+
+      const parsedPartySize = Number(partySize);
+      if (
+        !Number.isInteger(parsedPartySize) ||
+        parsedPartySize < 1 ||
+        parsedPartySize > 2
+      ) {
+        res.status(400).json({
+          ok: false,
+          error: 'Attendance count must be 1 or 2 guests.',
+        });
+        return;
+      }
+
+      try {
+        const result = (await store.callAdminRpc('admin_update_rsvp_details', {
+          p_event_id: access.eventId,
+          p_admin_user_id: access.principal.id,
+          p_rsvp_id: rsvpId,
+          p_primary_name: primaryName.trim(),
+          p_email: cleanEmail,
+          p_phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
+          p_category_code:
+            typeof categoryCode === 'string' && categoryCode.trim()
+              ? categoryCode.trim().toLowerCase()
+              : null,
+          p_party_size: parsedPartySize,
+          p_companion_name:
+            typeof companionName === 'string' && companionName.trim()
+              ? companionName.trim()
+              : null,
+        })) as Record<string, unknown> | null;
+
+        if (result && result.ok === false) {
+          const code = String(result.errorCode ?? '');
+          const status =
+            code === 'DUPLICATE_EMAIL' ||
+            code === 'EVENT_AT_CAPACITY' ||
+            code === 'COMPANION_CHECKED_IN'
+              ? 409
+              : code === 'RSVP_NOT_FOUND' || code === 'EVENT_NOT_FOUND'
+                ? 404
+                : 400;
+          res.status(status).json(result);
+          return;
+        }
+
+        res.status(200).json(result ?? { ok: true });
+      } catch (err) {
+        handleAdminError(res, err);
+      }
+    }
+  );
+
+  router.delete(
+    '/events/:eventId/rsvps/:rsvpId',
+    async (req: AuthenticatedAdminRequest, res) => {
+      const access = await ensureEventAccess(req, res, ['owner', 'manager']);
+      if (!access) return;
+
+      const rsvpId =
+        typeof req.params.rsvpId === 'string' ? req.params.rsvpId.trim() : '';
+      if (!isValidUuid(rsvpId)) {
+        res.status(400).json({ ok: false, error: 'Invalid rsvpId format.' });
+        return;
+      }
+
+      try {
+        const result = (await store.callAdminRpc('admin_delete_rsvp', {
+          p_event_id: access.eventId,
+          p_admin_user_id: access.principal.id,
+          p_rsvp_id: rsvpId,
+        })) as Record<string, unknown> | null;
+
+        if (result && result.ok === false) {
+          const code = String(result.errorCode ?? '');
+          const status =
+            code === 'ATTENDEE_CHECKED_IN'
+              ? 409
+              : code === 'RSVP_NOT_FOUND'
+                ? 404
+                : 400;
+          res.status(status).json(result);
+          return;
+        }
+
+        res.status(200).json(result ?? { ok: true });
       } catch (err) {
         handleAdminError(res, err);
       }

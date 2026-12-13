@@ -1,4 +1,4 @@
-export type AppRoute = 'invitation' | 'rsvp';
+export type AppRoute = 'invitation' | 'rsvp' | 'admin';
 
 export type OpeningExperiencePhase =
   | 'sequence'

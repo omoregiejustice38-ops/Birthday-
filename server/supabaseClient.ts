@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export interface SupabaseConnectionReport {
@@ -25,6 +26,26 @@ function isValidSupabaseUrl(rawUrl: string): boolean {
 
 export function hasServerSecretKey(): boolean {
   return Boolean(readTrimmedEnv('SUPABASE_SECRET_KEY'));
+}
+
+export function hasAdminPassword(): boolean {
+  return Boolean(readTrimmedEnv('ADMIN_PASSWORD'));
+}
+
+export function verifyAdminPassword(providedPassword: string): boolean {
+  const expected = process.env.ADMIN_PASSWORD ?? '';
+  if (!expected.trim() || typeof providedPassword !== 'string' || !providedPassword) {
+    return false;
+  }
+  const expectedDigest = crypto
+    .createHash('sha256')
+    .update(expected, 'utf8')
+    .digest();
+  const providedDigest = crypto
+    .createHash('sha256')
+    .update(providedPassword, 'utf8')
+    .digest();
+  return crypto.timingSafeEqual(expectedDigest, providedDigest);
 }
 
 export function getMissingSupabaseVariables(): string[] {
@@ -77,6 +98,27 @@ export function getServerSupabaseClient(): SupabaseClient | null {
  */
 export function getAuthSupabaseClient(): SupabaseClient | null {
   return getServerSupabaseClient();
+}
+
+/**
+ * Creates a one-off stateless auth client for server-side sign-in requests
+ * so session state is never shared across callers.
+ */
+export function createEphemeralAuthClient(): SupabaseClient | null {
+  const url = readTrimmedEnv('SUPABASE_URL');
+  const publishableKey = readTrimmedEnv('SUPABASE_PUBLISHABLE_KEY');
+
+  if (!url || !publishableKey || !isValidSupabaseUrl(url)) {
+    return null;
+  }
+
+  return createClient(url, publishableKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
 }
 
 /**
