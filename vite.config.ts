@@ -33,6 +33,12 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      // Avoid Vite's newer default browser baseline so the app can run on
+      // a wider range of Android Chrome, Firefox, and Safari releases.
+      target: 'es2020',
+      cssTarget: 'chrome80',
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
