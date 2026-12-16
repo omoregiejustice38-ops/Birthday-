@@ -96,24 +96,19 @@ export class WorkerRouter {
       return route.method === req.method && route.regex.test(path);
     });
 
-    const runHandlers = async (handlers: Handler[], index = 0): Promise<void> => {
-      if (index >= handlers.length || response.ended) return;
-      let nextCalled = false;
-      await handlers[index](req, response, async () => {
-        nextCalled = true;
-        await runHandlers(handlers, index + 1);
-      });
-      if (!nextCalled && index + 1 < handlers.length && !response.ended) return;
-    };
-
+    const chain: Handler[] = [];
     for (const route of matching) {
       if (route.method !== '*') {
         const match = path.match(route.regex);
         if (match) route.keys.forEach((key, i) => req.params[key] = decodeURIComponent(match[i + 1]));
       }
-      await runHandlers(route.handlers);
-      if (response.ended) break;
+      chain.push(...route.handlers);
     }
+    const run = async (index: number): Promise<void> => {
+      if (index >= chain.length || response.ended) return;
+      await chain[index](req, response, async () => run(index + 1));
+    };
+    await run(0);
     if (!response.ended) response.status(404).json({ ok: false, error: 'Not found.' });
     return response;
   }
