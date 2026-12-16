@@ -106,7 +106,13 @@ export class WorkerRouter {
     }
     const run = async (index: number): Promise<void> => {
       if (index >= chain.length || response.ended) return;
-      await chain[index](req, response, async () => run(index + 1));
+      let nextPromise: Promise<void> | undefined;
+      const next: NextFunction = () => {
+        nextPromise = run(index + 1);
+        return nextPromise;
+      };
+      await chain[index](req, response, next);
+      if (nextPromise) await nextPromise;
     };
     await run(0);
     if (!response.ended) response.status(404).json({ ok: false, error: 'Not found.' });
