@@ -57,7 +57,7 @@ class WorkerResponse implements Response {
   }
 }
 
-export class Router {
+export class WorkerRouter {
   private routes: Route[] = [];
 
   use(handler: Handler): this;
@@ -118,4 +118,6 @@ export class Router {
     return response;
   }
 }
-export function RouterFactory(): Router { return new Router(); }
+export type Router = WorkerRouter;
+export type Request = WorkerRequest;
+export function Router(): WorkerRouter { return new WorkerRouter(); }
