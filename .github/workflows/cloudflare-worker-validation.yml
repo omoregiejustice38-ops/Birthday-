@@ -1,0 +1,48 @@
+name: Cloudflare Worker validation
+
+on:
+  push:
+    branches:
+      - cloudflare-migration
+  pull_request:
+    branches:
+      - cloudflare-migration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript validation
+        run: npm run lint
+
+      - name: Run RSVP, Admin, and Worker test suites
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Validate Worker bundle (Wrangler dry-run)
+        run: npx --yes wrangler deploy --dry-run --outdir .wrangler-dry-run --config ./wrangler.jsonc
+
+      - name: Verify zero Express/Node HTTP parser leakage into Worker bundle
+        run: |
+          if grep -rnE "body-parser|raw-body|iconv-lite|\"express\"|'express'" .wrangler-dry-run; then
+            echo "ERROR: Express or legacy body-parser dependencies leaked into Worker bundle."
+            exit 1
+          fi
+          rm -rf .wrangler-dry-run

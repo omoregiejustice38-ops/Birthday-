@@ -161,6 +161,18 @@ export function MemoryLaneSlideshow({
       >
         {slides.map((slide, index) => {
           const isActive = index === activeIndex;
+          const prevIndex = (activeIndex - 1 + slides.length) % slides.length;
+          const nextIndex = (activeIndex + 1) % slides.length;
+          const shouldRender =
+            slides.length <= 5 ||
+            isActive ||
+            index === prevIndex ||
+            index === nextIndex;
+
+          if (!shouldRender) {
+            return null;
+          }
+
           return (
             <img
               key={slide.id}
@@ -189,7 +201,7 @@ export function MemoryLaneSlideshow({
         </p>
       </div>
 
-      {/* Minimal directional arrows & dynamic pagination dots */}
+      {/* Minimal directional arrows & dynamic pagination indicator */}
       <div className="mx-auto mt-3 flex w-full max-w-md items-center justify-center gap-3 px-6">
         <button
           type="button"
@@ -200,34 +212,70 @@ export function MemoryLaneSlideshow({
           <ChevronLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         </button>
 
-        <div
-          role="tablist"
-          aria-label="Choose a story photograph"
-          className="flex flex-wrap items-center justify-center gap-0.5"
-        >
-          {slides.map((slide, index) => {
-            const isActive = index === activeIndex;
-            return (
-              <button
-                key={slide.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-label={`View slide ${index + 1} of ${slides.length}`}
-                onClick={() => handleManualSelect(index)}
-                className="flex min-h-[36px] items-center justify-center px-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6F3F47]"
-              >
-                <span
-                  className={`block h-1 rounded-full transition-all duration-300 ${
-                    isActive
-                      ? 'w-4 bg-[#6F3F47]'
-                      : 'w-1.5 bg-[#7B5849]/30 hover:bg-[#7B5849]/65'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
+        {slides.length <= 12 ? (
+          <div
+            role="tablist"
+            aria-label="Choose a story photograph"
+            className="flex flex-wrap items-center justify-center gap-0.5"
+          >
+            {slides.map((slide, index) => {
+              const isActive = index === activeIndex;
+              return (
+                <button
+                  key={slide.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-label={`View slide ${index + 1} of ${slides.length}`}
+                  onClick={() => handleManualSelect(index)}
+                  className="flex min-h-[36px] items-center justify-center px-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6F3F47]"
+                >
+                  <span
+                    className={`block h-1 rounded-full transition-all duration-300 ${
+                      isActive
+                        ? 'w-4 bg-[#6F3F47]'
+                        : 'w-1.5 bg-[#7B5849]/30 hover:bg-[#7B5849]/65'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            aria-label={`Slide ${activeIndex + 1} of ${slides.length}`}
+            className="flex items-center gap-1.5"
+          >
+            {Array.from({ length: Math.min(7, slides.length) }).map(
+              (_, dotIdx) => {
+                const maxStart = Math.max(0, slides.length - 7);
+                const windowStart = Math.min(
+                  maxStart,
+                  Math.max(0, activeIndex - 3)
+                );
+                const targetIndex = windowStart + dotIdx;
+                const isActive = targetIndex === activeIndex;
+                return (
+                  <button
+                    key={`dot-${targetIndex}`}
+                    type="button"
+                    aria-label={`View slide ${targetIndex + 1} of ${slides.length}`}
+                    onClick={() => handleManualSelect(targetIndex)}
+                    className="flex min-h-[36px] items-center justify-center px-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6F3F47]"
+                  >
+                    <span
+                      className={`block h-1 rounded-full transition-all duration-300 ${
+                        isActive
+                          ? 'w-4 bg-[#6F3F47]'
+                          : 'w-1.5 bg-[#7B5849]/30 hover:bg-[#7B5849]/65'
+                      }`}
+                    />
+                  </button>
+                );
+              }
+            )}
+          </div>
+        )}
 
         <button
           type="button"

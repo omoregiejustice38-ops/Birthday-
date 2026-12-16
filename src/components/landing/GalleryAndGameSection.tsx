@@ -76,7 +76,12 @@ export function GalleryAndGameSection({
   const unlockTimerRef = useRef<number | null>(null);
 
   // Portrait used for the 2x3 tap-to-swap entrance puzzle
-  const puzzlePhoto = photos[1] ?? photos[0];
+  const puzzlePhoto = memoryLaneCopy.puzzlePhotoSrc
+    ? {
+        src: memoryLaneCopy.puzzlePhotoSrc,
+        alt: memoryLaneCopy.puzzlePhotoAlt ?? 'Completed portrait guide',
+      }
+    : (photos[1] ?? photos[0]);
 
   useEffect(() => {
     return () => {

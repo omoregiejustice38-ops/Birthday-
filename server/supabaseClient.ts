@@ -1,5 +1,12 @@
-import crypto from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  resolveRuntimeConfig,
+  type ServerRuntimeConfig,
+} from './config/runtimeConfig.ts';
+import {
+  constantTimeEqualBytes,
+  sha256BytesSync,
+} from './services/adminAuth.ts';
 
 export interface SupabaseConnectionReport {
   configured: boolean;
@@ -10,9 +17,8 @@ export interface SupabaseConnectionReport {
   error: string | null;
 }
 
-function readTrimmedEnv(name: string): string {
-  const value = process.env[name];
-  return typeof value === 'string' ? value.trim() : '';
+function getConfig(config?: ServerRuntimeConfig): ServerRuntimeConfig {
+  return config ?? resolveRuntimeConfig();
 }
 
 function isValidSupabaseUrl(rawUrl: string): boolean {
@@ -24,61 +30,91 @@ function isValidSupabaseUrl(rawUrl: string): boolean {
   }
 }
 
-export function hasServerSecretKey(): boolean {
-  return Boolean(readTrimmedEnv('SUPABASE_SECRET_KEY'));
+export function hasServerSecretKey(config?: ServerRuntimeConfig): boolean {
+  return Boolean(getConfig(config).supabaseSecretKey);
 }
 
-export function hasAdminPassword(): boolean {
-  return Boolean(readTrimmedEnv('ADMIN_PASSWORD'));
+export function hasAdminPassword(config?: ServerRuntimeConfig): boolean {
+  return Boolean(getConfig(config).adminPassword.trim());
 }
 
-export function verifyAdminPassword(providedPassword: string): boolean {
-  const expected = process.env.ADMIN_PASSWORD ?? '';
-  if (!expected.trim() || typeof providedPassword !== 'string' || !providedPassword) {
+export function verifyAdminPassword(
+  providedPassword: string,
+  config?: ServerRuntimeConfig
+): boolean {
+  const expected = getConfig(config).adminPassword;
+  if (
+    !expected.trim() ||
+    typeof providedPassword !== 'string' ||
+    !providedPassword
+  ) {
     return false;
   }
-  const expectedDigest = crypto
-    .createHash('sha256')
-    .update(expected, 'utf8')
-    .digest();
-  const providedDigest = crypto
-    .createHash('sha256')
-    .update(providedPassword, 'utf8')
-    .digest();
-  return crypto.timingSafeEqual(expectedDigest, providedDigest);
+  const expectedDigest = sha256BytesSync(expected);
+  const providedDigest = sha256BytesSync(providedPassword);
+  return constantTimeEqualBytes(expectedDigest, providedDigest);
 }
 
-export function getMissingSupabaseVariables(): string[] {
+export async function verifyAdminPasswordAsync(
+  providedPassword: string,
+  config?: ServerRuntimeConfig
+): Promise<boolean> {
+  const expected = getConfig(config).adminPassword;
+  if (
+    !expected.trim() ||
+    typeof providedPassword !== 'string' ||
+    !providedPassword
+  ) {
+    return false;
+  }
+  const encoder = new TextEncoder();
+  const [expectedBuf, providedBuf] = await Promise.all([
+    globalThis.crypto.subtle.digest('SHA-256', encoder.encode(expected)),
+    globalThis.crypto.subtle.digest('SHA-256', encoder.encode(providedPassword)),
+  ]);
+  return constantTimeEqualBytes(
+    new Uint8Array(expectedBuf),
+    new Uint8Array(providedBuf)
+  );
+}
+
+export function getMissingSupabaseVariables(
+  config?: ServerRuntimeConfig
+): string[] {
+  const resolved = getConfig(config);
   const missing: string[] = [];
-  if (!readTrimmedEnv('SUPABASE_URL')) {
+  if (!resolved.supabaseUrl) {
     missing.push('SUPABASE_URL');
   }
-  if (!readTrimmedEnv('SUPABASE_PUBLISHABLE_KEY')) {
+  if (!resolved.supabasePublishableKey) {
     missing.push('SUPABASE_PUBLISHABLE_KEY');
   }
   return missing;
 }
 
 let cachedClient: SupabaseClient | null = null;
-let cachedConfigFingerprint = '';
+let cachedConfigKey = '';
 let cachedAdminClient: SupabaseClient | null = null;
-let cachedAdminFingerprint = '';
+let cachedAdminKey = '';
 
 /**
- * Returns a server-side Supabase client constructed from server environment
- * variables (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`), or null if unconfigured.
+ * Returns a server-side Supabase client constructed from server configuration
+ * (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`), or null if unconfigured.
  * Never exposes or logs credentials.
  */
-export function getServerSupabaseClient(): SupabaseClient | null {
-  const url = readTrimmedEnv('SUPABASE_URL');
-  const publishableKey = readTrimmedEnv('SUPABASE_PUBLISHABLE_KEY');
+export function getServerSupabaseClient(
+  config?: ServerRuntimeConfig
+): SupabaseClient | null {
+  const resolved = getConfig(config);
+  const url = resolved.supabaseUrl;
+  const publishableKey = resolved.supabasePublishableKey;
 
   if (!url || !publishableKey || !isValidSupabaseUrl(url)) {
     return null;
   }
 
-  const fingerprint = `${url.length}:${publishableKey.length}`;
-  if (cachedClient && cachedConfigFingerprint === fingerprint) {
+  const fingerprint = `${url}\n${publishableKey}`;
+  if (cachedClient && cachedConfigKey === fingerprint) {
     return cachedClient;
   }
 
@@ -89,24 +125,29 @@ export function getServerSupabaseClient(): SupabaseClient | null {
       detectSessionInUrl: false,
     },
   });
-  cachedConfigFingerprint = fingerprint;
+  cachedConfigKey = fingerprint;
   return cachedClient;
 }
 
 /**
- * Alias for verifying caller Supabase Auth JWTs on the Express server.
+ * Alias for verifying caller Supabase Auth JWTs on the server.
  */
-export function getAuthSupabaseClient(): SupabaseClient | null {
-  return getServerSupabaseClient();
+export function getAuthSupabaseClient(
+  config?: ServerRuntimeConfig
+): SupabaseClient | null {
+  return getServerSupabaseClient(config);
 }
 
 /**
  * Creates a one-off stateless auth client for server-side sign-in requests
  * so session state is never shared across callers.
  */
-export function createEphemeralAuthClient(): SupabaseClient | null {
-  const url = readTrimmedEnv('SUPABASE_URL');
-  const publishableKey = readTrimmedEnv('SUPABASE_PUBLISHABLE_KEY');
+export function createEphemeralAuthClient(
+  config?: ServerRuntimeConfig
+): SupabaseClient | null {
+  const resolved = getConfig(config);
+  const url = resolved.supabaseUrl;
+  const publishableKey = resolved.supabasePublishableKey;
 
   if (!url || !publishableKey || !isValidSupabaseUrl(url)) {
     return null;
@@ -126,16 +167,19 @@ export function createEphemeralAuthClient(): SupabaseClient | null {
  * Returns null if `SUPABASE_SECRET_KEY` is missing; never falls back to publishable keys
  * and never invents credentials.
  */
-export function getServiceRoleSupabaseClient(): SupabaseClient | null {
-  const url = readTrimmedEnv('SUPABASE_URL');
-  const secretKey = readTrimmedEnv('SUPABASE_SECRET_KEY');
+export function getServiceRoleSupabaseClient(
+  config?: ServerRuntimeConfig
+): SupabaseClient | null {
+  const resolved = getConfig(config);
+  const url = resolved.supabaseUrl;
+  const secretKey = resolved.supabaseSecretKey;
 
   if (!url || !secretKey || !isValidSupabaseUrl(url)) {
     return null;
   }
 
-  const fingerprint = `${url.length}:${secretKey.length}`;
-  if (cachedAdminClient && cachedAdminFingerprint === fingerprint) {
+  const fingerprint = `${url}\n${secretKey}`;
+  if (cachedAdminClient && cachedAdminKey === fingerprint) {
     return cachedAdminClient;
   }
 
@@ -146,7 +190,7 @@ export function getServiceRoleSupabaseClient(): SupabaseClient | null {
       detectSessionInUrl: false,
     },
   });
-  cachedAdminFingerprint = fingerprint;
+  cachedAdminKey = fingerprint;
   return cachedAdminClient;
 }
 
@@ -154,9 +198,12 @@ export function getServiceRoleSupabaseClient(): SupabaseClient | null {
  * Verifies server-side Supabase configuration and live HTTPS reachability
  * without modifying tables or returning sensitive credential values.
  */
-export async function verifySupabaseConnection(): Promise<SupabaseConnectionReport> {
-  const missingVariables = getMissingSupabaseVariables();
-  const secretConfigured = hasServerSecretKey();
+export async function verifySupabaseConnection(
+  config?: ServerRuntimeConfig
+): Promise<SupabaseConnectionReport> {
+  const resolved = getConfig(config);
+  const missingVariables = getMissingSupabaseVariables(resolved);
+  const secretConfigured = hasServerSecretKey(resolved);
 
   if (missingVariables.length > 0) {
     return {
@@ -169,8 +216,8 @@ export async function verifySupabaseConnection(): Promise<SupabaseConnectionRepo
     };
   }
 
-  const url = readTrimmedEnv('SUPABASE_URL');
-  const publishableKey = readTrimmedEnv('SUPABASE_PUBLISHABLE_KEY');
+  const url = resolved.supabaseUrl;
+  const publishableKey = resolved.supabasePublishableKey;
 
   if (!isValidSupabaseUrl(url)) {
     return {
@@ -183,7 +230,7 @@ export async function verifySupabaseConnection(): Promise<SupabaseConnectionRepo
     };
   }
 
-  const client = getServerSupabaseClient();
+  const client = getServerSupabaseClient(resolved);
   if (!client) {
     return {
       configured: false,

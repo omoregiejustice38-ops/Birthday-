@@ -98,6 +98,8 @@ export interface MemoryLaneCopyConfig {
   successSubtitle: string;
   shuffleLabel: string;
   restartPuzzleLabel: string;
+  puzzlePhotoSrc?: string;
+  puzzlePhotoAlt?: string;
 }
 
 export interface CelebrationContentPlaceholder {

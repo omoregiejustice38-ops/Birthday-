@@ -36,12 +36,31 @@ export function validateAccompanyingGuestCount(count: number): count is 0 | 1 | 
 const MEMORY_STORY_STATEMENTS = [
   'Seventy years of grace, strength, and quiet beauty.',
   'A heart that has given warmth to every room she enters.',
-  'Through every season, her kindness has remained steady and true.',
-  'A daughter, a sister, a wife—carrying every role with love.',
-  'A mother and grandmother whose care has shaped generations.',
-  'Laughter shared, wisdom offered, and moments forever treasured.',
-  'Every season of her life tells a story of resilience and joy.',
-  'Surrounded by the gratitude and affection of family and friends.',
+  'Through every chapter, her kindness has remained steady and true.',
+  'Youthful joy, fearless spirit, and unforgettable friendships.',
+  'Laughter shared freely, remembered forever.',
+  'Rooted in heritage, pride, and timeless elegance.',
+  'Quiet moments by the water, full of poise and promise.',
+  'A mother’s gentle arms, holding the future close.',
+  'A growing family bound together by love and devotion.',
+  'Walking together in faith and proud beginnings.',
+  'Guided with tenderness at every cherished milestone.',
+  'Joy overflowing in celebration and thanksgiving.',
+  'Surrounded by the generations she has nurtured.',
+  'Warmth, humour, and festive spirit at home.',
+  'At ease, radiant, and deeply loved by all around her.',
+  'Celebrating another year wrapped in family affection.',
+  'Standing proud beside those she has raised and cheered on.',
+  'Every embrace carrying years of care and laughter.',
+  'Together outdoors, where every gathering feels like home.',
+  'Three generations reflecting her grace and smile.',
+  'Grateful mornings and joyful birthday blessings.',
+  'Grandchildren gathered close beneath her loving watch.',
+  'Music, celebration, and family dancing into the night.',
+  'Proud milestones marked in faith and elegance.',
+  'Held close in love that grows sweeter with time.',
+  'Steps of faith and gratitude across distant lands.',
+  'Walking in joyful wonder, still full of adventure.',
   'Today we honour her journey—our Forever Queen at seventy.',
 ] as const;
 
@@ -50,7 +69,7 @@ function buildMemoryLaneSlides(): MemoryLaneSlide[] {
     (photo, index) => ({
       id: `memory-slide-${photo.id}`,
       storyStatement:
-        MEMORY_STORY_STATEMENTS[index] ??
+        MEMORY_STORY_STATEMENTS[index % MEMORY_STORY_STATEMENTS.length] ??
         'Celebrating seventy remarkable years of grace and joy.',
       alt: photo.alt,
       mediaUrl: photo.src,

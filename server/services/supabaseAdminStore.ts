@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ServerRuntimeConfig } from '../config/runtimeConfig.ts';
 import { getServiceRoleSupabaseClient } from '../supabaseClient.ts';
 import type {
   PublicEventAvailability,
@@ -32,9 +33,13 @@ export class DomainOperationError extends Error {
 }
 
 export function requireServiceRoleClient(
-  overrideClient?: SupabaseClient | null
+  overrideClient?: SupabaseClient | null,
+  config?: ServerRuntimeConfig
 ): SupabaseClient {
-  const client = overrideClient ?? getServiceRoleSupabaseClient();
+  const client =
+    overrideClient !== undefined
+      ? overrideClient
+      : getServiceRoleSupabaseClient(config);
   if (!client) {
     throw new ServiceConfigurationError(
       'Server secret key (SUPABASE_SECRET_KEY) is not configured. Privileged database operations are unavailable.'
@@ -43,15 +48,33 @@ export function requireServiceRoleClient(
   return client;
 }
 
+function isSupabaseClientLike(value: unknown): value is SupabaseClient {
+  return Boolean(
+    value &&
+      typeof value === 'object' &&
+      'from' in value &&
+      typeof (value as SupabaseClient).from === 'function'
+  );
+}
+
 export class SupabaseRsvpAndAdminStore {
   private readonly overrideClient?: SupabaseClient | null;
+  private readonly config?: ServerRuntimeConfig;
 
-  constructor(overrideClient?: SupabaseClient | null) {
-    this.overrideClient = overrideClient;
+  constructor(
+    clientOrConfig?: SupabaseClient | ServerRuntimeConfig | null
+  ) {
+    if (clientOrConfig === null) {
+      this.overrideClient = null;
+    } else if (isSupabaseClientLike(clientOrConfig)) {
+      this.overrideClient = clientOrConfig;
+    } else if (clientOrConfig) {
+      this.config = clientOrConfig;
+    }
   }
 
   private getClient(): SupabaseClient {
-    return requireServiceRoleClient(this.overrideClient);
+    return requireServiceRoleClient(this.overrideClient, this.config);
   }
 
   async resolvePublishedEventBySlug(slug: string) {
