@@ -447,23 +447,17 @@ export function LongPressButton({
           </g>
         </svg>
 
-        {/* Embossed handwritten signature-like center wordmark */}
+        {/* Classical upright editorial serif center wordmark matching the opening typography */}
         <span
           style={{
-            fontFamily: "'Dancing Script', 'Cormorant Garamond', cursive",
-            color: textColor,
+            color: isPressing ? '#FFFFFF' : textColor,
             textShadow:
-              '0 1.2px 1.6px rgba(32, 14, 11, 0.85), 0 -0.6px 0 rgba(255, 245, 234, 0.36)',
+              '0 1.5px 4px rgba(20, 9, 7, 0.92), 0 1px 1.5px rgba(20, 9, 7, 0.85)',
           }}
-          className="relative z-10 flex -rotate-3 flex-col items-center justify-center text-center text-[22px] sm:text-[26px] font-semibold leading-[1.02] tracking-[0.015em] select-none"
+          className="relative z-10 flex flex-col items-center justify-center text-center font-serif text-[23px] sm:text-[26px] font-semibold leading-[1.06] tracking-[0.03em] select-none transition-colors duration-150"
         >
           {config.label.split(' ').map((word, idx) => (
-            <span
-              key={`${word}-${idx}`}
-              className={idx > 0 ? 'translate-x-1' : ''}
-            >
-              {word}
-            </span>
+            <span key={`${word}-${idx}`}>{word}</span>
           ))}
         </span>
       </button>

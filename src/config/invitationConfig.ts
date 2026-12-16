@@ -16,7 +16,7 @@ export const invitationConfig: {
     // Configurable solid background color for the minimal opening canvas
     backgroundColor: '#ffffff',
     textColor: '#000000',
-    buttonTextColor: '#EFE0CE',
+    buttonTextColor: '#FFF8EE',
     buttonBorderColor: 'rgba(123, 88, 73, 0.34)',
     accentColor: '#C59645',
     skipLabel: 'SKIP INTRO',

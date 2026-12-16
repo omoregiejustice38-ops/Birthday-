@@ -50,7 +50,7 @@ export function InvitationPage({
           WebkitMaskImage:
             'linear-gradient(to bottom, black 25%, rgba(0, 0, 0, 0.65) 60%, transparent 100%)',
         }}
-        className="pointer-events-none fixed top-0 left-0 right-0 z-30 h-9 sm:h-11 bg-gradient-to-b from-[#FCF9F8]/95 via-[#FCF9F8]/70 to-transparent backdrop-blur-md"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-30 h-6 sm:h-7 bg-gradient-to-b from-[#FCF9F8]/95 via-[#FCF9F8]/70 to-transparent backdrop-blur-md"
       />
 
       <main className="pb-8">
