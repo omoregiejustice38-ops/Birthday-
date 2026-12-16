@@ -63,10 +63,10 @@ export class WorkerRouter {
   use(handler: Handler): this;
   use(path: string, handler: Handler): this;
   use(pathOrHandler: string | Handler, maybeHandler?: Handler): this {
-    const path = typeof pathOrHandler === 'string' ? pathOrHandler : '';
+    const path = typeof pathOrHandler === 'string' ? pathOrHandler : '*';
     const handler = typeof pathOrHandler === 'function' ? pathOrHandler : maybeHandler!;
-    const compiled = compile(path || '/');
-    this.routes.push({ method: '*', pattern: path || '/', handlers: [handler], regex: compiled.regex, keys: compiled.keys });
+    const compiled = compile(path === '*' ? '/' : path);
+    this.routes.push({ method: '*', pattern: path, handlers: [handler], regex: compiled.regex, keys: compiled.keys });
     return this;
   }
 
@@ -92,7 +92,7 @@ export class WorkerRouter {
     };
 
     const matching = this.routes.filter((route) => {
-      if (route.method === '*') return path === route.pattern || path.startsWith(route.pattern.replace(/\/$/, '') + '/');
+      if (route.method === '*') return route.pattern === '*' || path === route.pattern || path.startsWith(route.pattern.replace(/\/$/, '') + '/');
       return route.method === req.method && route.regex.test(path);
     });
 
