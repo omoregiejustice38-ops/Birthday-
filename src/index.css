@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Keep the invitation's approved light palette regardless of device theme. */
+:root {
+  color-scheme: light;
+}
+
 @theme {
   --font-serif: "Cormorant Garamond", Georgia, Cambria, "Times New Roman", Times, serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

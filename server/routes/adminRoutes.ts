@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Response } from 'express';
+import { Router, type NextFunction, type Response } from '../workerRouterCompat.ts';
 import {
   assertEventAdminPermission,
   isValidUuid,

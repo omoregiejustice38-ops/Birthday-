@@ -1,0 +1,28 @@
+name: Cloudflare Worker validation
+
+on:
+  push:
+    branches:
+      - cloudflare-migration
+  pull_request:
+    branches:
+      - cloudflare-migration
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: TypeScript validation
+        run: npm run lint
+      - name: Build frontend
+        run: npm run build
+      - name: Validate Worker bundle
+        run: npx --yes wrangler@4.174.0 deploy --dry-run --config ./wrangler.jsonc
