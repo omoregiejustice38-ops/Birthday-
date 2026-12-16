@@ -10,10 +10,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out migration branch
+      - name: Check out latest production-source branch
         uses: actions/checkout@v4
         with:
-          ref: cloudflare-migration
+          ref: main
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
