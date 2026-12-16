@@ -32,6 +32,7 @@ export function LongPressButton({
 }: LongPressButtonProps) {
   const [mountedVisible, setMountedVisible] = useState(prefersReducedMotion);
   const [pulseActive, setPulseActive] = useState(false);
+  const [vibrationTestResult, setVibrationTestResult] = useState('');
 
   const instructionId = useId();
   const sealTextPathId = useId();
@@ -461,6 +462,43 @@ export function LongPressButton({
           ))}
         </span>
       </button>
+
+      <div className="mt-3 flex flex-col items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            if (
+              typeof navigator === 'undefined' ||
+              typeof navigator.vibrate !== 'function'
+            ) {
+              setVibrationTestResult('Vibration API unavailable in this browser.');
+              return;
+            }
+
+            if (typeof window !== 'undefined' && !window.isSecureContext) {
+              setVibrationTestResult('Not a secure context. Vibration may be blocked.');
+              return;
+            }
+
+            try {
+              const accepted = navigator.vibrate(80);
+              setVibrationTestResult(
+                accepted
+                  ? 'Browser accepted the 80 ms vibration request.'
+                  : 'Browser rejected the vibration request.'
+              );
+            } catch {
+              setVibrationTestResult('Vibration request threw an error or was blocked.');
+            }
+          }}
+          className="rounded-full border border-[#7B5849]/35 px-3 py-1.5 text-[10px] tracking-[0.12em] uppercase text-[#7B5849] active:scale-95"
+        >
+          Test vibration
+        </button>
+        <p aria-live="polite" className="max-w-[240px] text-center text-[10px] leading-snug text-[#7B5849]/80">
+          {vibrationTestResult || 'Diagnostic only · tap to test device vibration'}
+        </p>
+      </div>
 
       <span id={instructionId} className="sr-only">
         Press and hold the embossed brown wax seal continuously for 2.5 seconds
